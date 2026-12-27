@@ -214,7 +214,7 @@ function AuthGate(){
     const {data,error}=await supabase.auth.signUp({email:email.trim().toLowerCase(),password,options:{data:{full_name:email.trim().split('@')[0]},emailRedirectTo:AUTH_REDIRECT_URL}});
     if(error)throw error;
     if(data.session){setNotice('Your account is ready. Welcome to BriefReady.');}
-    else{setNotice('Account created. Check your inbox and confirm your email before signing in.');setMode('signin');}
+    else{setNotice('Verify your email address to finish setting up your account.');}
    }else if(mode==='recovery'){
     const passwordIssue=validateNewPassword(password);if(passwordIssue)throw new Error(passwordIssue);
     const {error}=await supabase.auth.updateUser({password});
@@ -267,7 +267,6 @@ function AuthGate(){
  if(!isSupabaseConfigured)return <main className="auth-shell"><section className="auth-card auth-card-wide"><Brand/><h1>Connect your workspace.</h1><p>Supabase environment settings are missing from the frontend deployment. Add the project URL and publishable key in Render, then redeploy.</p><div className="auth-alert">Authentication is unavailable until the environment is configured.</div></section></main>;
  if(sessionLoading)return <main className="auth-shell"><div className="auth-loading"><span className="loader-orbit"/><p>Preparing your secure workspace…</p></div></main>;
  if(!session)return <main className="auth-shell">
-  <div className="auth-scene" aria-hidden="true"><div className="scene-orb orb-one"/><div className="scene-orb orb-two"/><div className="scene-grid"/></div>
   <section className="auth-layout">
    <div className="auth-story">
     <Brand/>
@@ -275,15 +274,15 @@ function AuthGate(){
     <h1>Make space for<br/><span>brilliant work.</span></h1>
     <p>Turn scattered conversations into thoughtful briefs, aligned teams and projects that move with purpose.</p>
     <div className="story-proof"><div className="proof-icon"><ShieldCheck size={18}/></div><div><b>Your work stays yours.</b><small>Private workspace · Secure sign-in · Saved as you build</small></div></div>
-    <div className="story-orbit"><span className="orbit-dot dot-a"/><span className="orbit-dot dot-b"/><span className="orbit-dot dot-c"/><div className="orbit-core"><Layers3 size={28}/></div></div>
+
    </div>
    <section className="auth-card">
     <div className="auth-card-top"><span className="eyebrow">{mode==='signup'?'START SOMETHING GREAT':mode==='reset'?'ACCOUNT RECOVERY':'YOUR WORKSPACE AWAITS'}</span><span className="secure-label"><ShieldCheck size={13}/> Secure access</span></div>
     <h2>{mode==='signin'?'Welcome back.':mode==='signup'?'Create your space.':mode==='recovery'?'Choose a new password.':'Reset your password.'}</h2>
     <p className="auth-intro">{mode==='signin'?'Pick up where your best thinking left off.':mode==='signup'?'A calmer, clearer way to take every project forward.':mode==='recovery'?'Set a new password to secure your account.':'We’ll send a secure link to your inbox.'}</p>
-    {mode==='signin'&&GOOGLE_OAUTH_ENABLED&&<button type="button" className="oauth-button" onClick={signInWithGoogle} disabled={busy}><span className="google-mark">G</span><span>Continue with Google</span><ArrowRight size={15}/></button>}
-    {mode==='signin'&&!GOOGLE_OAUTH_ENABLED&&<p className="auth-intro">Google sign-in is not connected yet. Use your email and password for now.</p>}
-    {mode==='signin'&&GOOGLE_OAUTH_ENABLED&&<div className="auth-divider"><span>OR USE YOUR EMAIL</span></div>}
+    {mode==='signin'&&<button type="button" className="oauth-button" onClick={signInWithGoogle} disabled={busy}><span className="google-mark">G</span><span>Continue with Google</span></button>}
+    
+    {mode==='signin'&&<div className="auth-divider"><span>OR CONTINUE WITH EMAIL</span></div>}
     <form onSubmit={submit}>
      {mode!=='recovery'&&<><label className="field-label" htmlFor="auth-email">Email address</label>
      <input id="auth-email" type="email" required autoComplete="email" placeholder="you@company.com" value={email} onChange={e=>setEmail(e.target.value)}/></>}
@@ -295,7 +294,6 @@ function AuthGate(){
     {message&&<div className="auth-alert" role="alert">{message}</div>}
     {authEvent&&<div className="auth-foot" role="status"><ShieldCheck size={12}/>{authEvent}</div>}
     {notice&&<div className="auth-success" role="status">{notice}</div>}
-    {mode==='signin'&&<button className="secondary-action" type="button" disabled={busy} onClick={resendConfirmation}>Resend confirmation email</button>}
     <div className="auth-switch">{mode==='signin'?"New to BriefReady?":mode==='signup'?"Already have an account?":"Back to sign in?"}<button type="button" onClick={()=>{setMode(mode==='signin'?'signup':'signin');setMessage('');setNotice('');setPassword('');}}>{mode==='signin'?'Create an account':'Sign in'}</button></div>
     <div className="auth-foot"><ShieldCheck size={14}/> Protected by Supabase authentication and row-level security.</div>
    </section>
