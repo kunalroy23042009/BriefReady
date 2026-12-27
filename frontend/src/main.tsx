@@ -17,6 +17,8 @@ function App(){
  const [brief,setBrief]=useState(''); const [tab,setTab]=useState('all'); const [error,setError]=useState('');
  const [approved,setApproved]=useState(''); const [change,setChange]=useState(''); const [comparison,setComparison]=useState<Compare|null>(null);
  const [loading,setLoading]=useState(false); const [completed,setCompleted]=useState<number[]>([]);
+ const [answers,setAnswers]=useState<Record<number,string>>({});
+ const [versions,setVersions]=useState<{label:string;brief:string;time:string}[]>([]);
  async function analyze(){
   setError('');setLoading(true);
   try{const response=await fetch(API+'/api/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({request})});const data=await response.json();if(!response.ok)throw new Error(data.detail||'Analysis failed');setResult(data);setBrief(data.draft_brief);setCompleted([]);setApproved(data.draft_brief);setComparison(null);}
@@ -57,7 +59,7 @@ function App(){
     <h3>Milestones</h3>{result.project_blueprint.milestones.map((m,i)=><div className="milestone" key={m.name}><b>{i+1}. {m.name}</b><p>{m.exit_criteria}</p></div>)}
     <h3>Unresolved decisions</h3>{result.project_blueprint.unresolved_decisions.map((d,i)=><div className="question" key={i}><span><b>TO BE CONFIRMED · {d.decision}</b><small>{d.question}</small></span></div>)}
    </section>
-   <section className="card brief"><div className="head"><div><small>STEP 04</small><h2>Editable project brief</h2><p>Review, edit, copy or export before sharing.</p></div><div><button onClick={()=>copy(brief)}><Clipboard size={14}/> Copy</button> <button className="primary" onClick={download}><FileText size={14}/> Export .md</button></div></div>
+   <section className="card brief"><div className="head"><div><small>STEP 04</small><h2>Editable project brief</h2><p>Review, edit, copy or export before sharing.</p></div><div><button onClick={()=>{setVersions(v=>[...v,{label:'Version '+(v.length+1),brief,time:new Date().toLocaleString()}]);}}><FileText size={14}/> Save version</button> <button onClick={()=>copy(brief)}><Clipboard size={14}/> Copy</button> <button className="primary" onClick={download}><FileText size={14}/> Export .md</button></div></div>
     <div className="grid"><textarea value={brief} onChange={e=>setBrief(e.target.value)}/><div><h3>Prioritized client questions</h3>{result.prioritized_questions.map((q,i)=><div className="question" key={i}><span><b>{q.priority.toUpperCase()}</b> · {q.question}<small>{q.reason}</small></span></div>)}<button onClick={()=>copy(result.prioritized_questions.map((q,i)=>(i+1)+'. ['+q.priority.toUpperCase()+'] '+q.question).join('\n'))}>Copy questions</button></div></div>
    </section>
    <section className="card brief"><div><small>STEP 05</small><h2>Scope change radar</h2><p>Compare a later client message with the approved brief before accepting new work.</p></div>
