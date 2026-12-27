@@ -25,6 +25,10 @@ PATTERNS = {
     "Content and assets": r"\b(?:content|copy|text|images?|photos?|logo|branding|product descriptions?)\b",
     "Technology": r"\b(?:React|Next\.js|Vue|Angular|Python|FastAPI|Django|Node(?:\.js)?|Express|WordPress|Shopify|Webflow)\b",
     "Budget": r"(?:\bbudget\b|\$\s?\d[\d,]*|\bINR\s?\d[\d,]*|₹\s?\d[\d,]*)",
+    "Responsibilities": r"\b(?:we|client|customer|team|developer|designer|you)\s+(?:will|shall|must|should|is responsible for|are responsible for|provide|supply|write|create|approve|maintain|own)\b",
+    "Constraints": r"\b(?:must not|cannot|can't|only|at least|no more than|maximum of|minimum of|excluding|without|limited to|mobile-friendly|responsive|accessible)\b",
+    "Deliverables": r"\b(?:deliver|provide|create|build|develop|design|implement|launch|publish)\s+(?:a|an|the|\d+|\w+)",
+    "Dates and duration": r"\b(?:\d{1,2}[/-]\d{1,2}(?:[/-]\d{2,4})?|\d{4}-\d{2}-\d{2}|\d+\s+(?:business\s+)?(?:days?|weeks?|months?))\b",
 }
 MISSING_CHECKS = [
     ("Project objective", r"\b(goal|objective|purpose|so that|to help)\b", "What is the primary business or user outcome?", "high"),
@@ -33,6 +37,7 @@ MISSING_CHECKS = [
     ("Acceptance criteria", r"\b(?:done when|definition of done|acceptance criteria|success criteria|must pass)\b", "What measurable conditions must be met for acceptance?", "high"),
     ("Deadline", PATTERNS["Timeline"], "What is the target delivery date and review schedule?", "high"),
     ("Content ownership", r"\b(?:provide|supply|write|create)\b.{0,60}\b(?:content|copy|text|images?|photos?)\b", "Who supplies and approves final text, images and brand assets?", "medium"),
+    ("Responsibilities and approvals", r"\\b(?:we|client|customer|team|developer|designer|you)\\s+(?:will|shall|must|should|is responsible for|are responsible for|provide|supply|write|create|approve|maintain|own)\\b", "Who is responsible for each deliverable, review, approval and ongoing maintenance?", "medium"),
     ("Budget", PATTERNS["Budget"], "What is the approved budget or budget range?", "medium"),
     ("Feedback and revisions", r"\b(?:revision|feedback rounds?|review rounds?)\b", "How many review and revision rounds are included?", "medium"),
     ("Deployment and handover", r"\b(?:deploy|deployment|hosting|domain|handover|launch)\b", "Who owns hosting, deployment, domain, maintenance and handover?", "medium"),
@@ -156,7 +161,7 @@ def analyze_request(request: str) -> dict:
             match=re.search(r"\b"+re.escape(term)+r"\b",sentence,re.I)
             if match:
                 unclear.append(_finding(original,"Vague wording","unclear",
-                    f"The wording '{term}' is not objectively testable.",sentence,advice))
+                    f"The wording '{term}' is not objectively testable.",match.group(0),advice))
     for label,pattern,question,priority in MISSING_CHECKS:
         if not re.search(pattern,original,re.I):
             missing.append(_finding(original,label,"missing",f"{label} is not specified in the request.",
