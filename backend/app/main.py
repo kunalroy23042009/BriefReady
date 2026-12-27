@@ -1,11 +1,40 @@
 import os
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Depends
+from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
+import httpx
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 from .analyzer import analyze_request, compare_scope
 from .llm import enrich_analysis
 
-app = FastAPI(title="BriefReady API", version="1.1.0")
+app = FastAPI(title="BriefReady API", version="1.2.0")
+bearer_scheme = HTTPBearer(auto_error=False)
+
+async def require_user(credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme)):
+    """Validate the Supabase access token with Auth; never trust a client-supplied user ID."""
+    if credentials is None or credentials.scheme.lower() != "bearer":
+        raise HTTPException(status_code=401, detail="Sign in to use BriefReady.")
+    base_url = os.getenv("SUPABASE_URL", "").rstrip("/")
+    publishable_key = os.getenv("SUPABASE_PUBLISHABLE_KEY", "")
+    if not base_url or not publishable_key:
+        raise HTTPException(status_code=503, detail="Authentication service is not configured.")
+    try:
+        async with httpx.AsyncClient(timeout=10) as client:
+            response = await client.get(
+                f"{base_url}/auth/v1/user",
+                headers={"apikey": publishable_key, "Authorization": f"Bearer {credentials.credentials}"},
+            )
+        if response.status_code == 401 or response.status_code == 403:
+            raise HTTPException(status_code=401, detail="Your session is invalid or expired. Please sign in again.")
+        response.raise_for_status()
+        user = response.json()
+        if not isinstance(user, dict) or not user.get("id"):
+            raise HTTPException(status_code=401, detail="Unable to verify your account.")
+        return {"id": user["id"], "email": user.get("email")}
+    except HTTPException:
+        raise
+    except httpx.HTTPError:
+        raise HTTPException(status_code=503, detail="Authentication service is temporarily unavailable.")
 origins = [x.strip() for x in os.getenv("ALLOWED_ORIGINS", "*").split(",") if x.strip()]
 app.add_middleware(
     CORSMiddleware,
