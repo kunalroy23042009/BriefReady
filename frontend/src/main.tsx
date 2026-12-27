@@ -187,8 +187,16 @@ function AuthGate(){
   }catch(err){setMessage(err instanceof Error?err.message:'Authentication failed.');}
   finally{setBusy(false);}
  }
+ async function signInWithGoogle(){
+  setBusy(true);setMessage('');
+  try{
+   if(!isSupabaseConfigured) throw new Error('Supabase is not configured.');
+   const {error}=await supabase.auth.signInWithOAuth({provider:'google',options:{redirectTo:window.location.origin}});
+   if(error) throw error;
+  }catch(err){setMessage(err instanceof Error?err.message:'Google sign-in failed.');setBusy(false);}
+ }
  if(!isSupabaseConfigured) return <main className="auth-shell"><section className="card"><h1>Connect BriefReady</h1><p>Set the Supabase URL and publishable key in the frontend environment to enable secure accounts and cloud saving.</p></section></main>;
- if(!session) return <main className="auth-shell"><section className="card auth-card"><a className="brand"><span><Layers3/></span>briefready</a><h1>{mode==='signin'?'Welcome back':'Create your account'}</h1><p>Sign in to securely save client requests, briefs and project history.</p><form onSubmit={submit}><label className="field-label">Email</label><input type="email" required autoComplete="email" value={email} onChange={e=>setEmail(e.target.value)}/><label className="field-label">Password</label><input type="password" required minLength={8} autoComplete={mode==='signin'?'current-password':'new-password'} value={password} onChange={e=>setPassword(e.target.value)}/><button className="primary" disabled={busy}>{busy?'Please wait…':mode==='signin'?'Sign in':'Create account'}</button></form>{message&&<p className="error">{message}</p>}<p><button onClick={()=>{setMode(mode==='signin'?'signup':'signin');setMessage('');}}>{mode==='signin'?'Create a new account':'Already have an account? Sign in'}</button></p><small>Protected by Supabase Auth and database row-level security.</small></section></main>;
+ if(!session) return <main className="auth-shell"><section className="card auth-card"><a className="brand"><span><Layers3/></span>briefready</a><h1>{mode==='signin'?'Welcome back':'Create your account'}</h1><p>Sign in to securely save client requests, briefs and project history.</p><button type="button" className="oauth-button" onClick={signInWithGoogle} disabled={busy}><span className="google-mark">G</span>Continue with Google</button><div className="auth-divider"><span>or continue with email</span></div><form onSubmit={submit}><label className="field-label">Email</label><input type="email" required autoComplete="email" value={email} onChange={e=>setEmail(e.target.value)}/><label className="field-label">Password</label><input type="password" required minLength={8} autoComplete={mode==='signin'?'current-password':'new-password'} value={password} onChange={e=>setPassword(e.target.value)}/><button className="primary" disabled={busy}>{busy?'Please wait…':mode==='signin'?'Sign in':'Create account'}</button></form>{message&&<p className="error">{message}</p>}<p><button onClick={()=>{setMode(mode==='signin'?'signup':'signin');setMessage('');}}>{mode==='signin'?'Create a new account':'Already have an account? Sign in'}</button></p><small>Protected by Supabase Auth and database row-level security.</small></section></main>;
  return <><div className="account-bar"><span>{session.user.email}</span><button onClick={()=>supabase.auth.signOut()}>Sign out</button></div><AppContent user={session.user} accessToken={session.access_token}/></>;
 }
 
