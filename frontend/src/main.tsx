@@ -14,7 +14,7 @@ type Compare = { added:{requirement:string;evidence:string}[]; retained:{require
 const sample='Build a modern website for our fitness studio with three pages: Home, Classes and Contact. Add a class booking form and make it mobile-friendly. We need it ASAP. We will provide the logo, but the website content is not decided yet.';
 const API=import.meta.env.VITE_API_URL||'';
 
-function AppContent({ user }: { user: User }){
+function AppContent({ user, accessToken }: { user: User; accessToken: string }){
  const [request,setRequest]=useState(''); const [result,setResult]=useState<Result|null>(null);
  const [brief,setBrief]=useState(''); const [tab,setTab]=useState('all'); const [error,setError]=useState('');
  const [approved,setApproved]=useState(''); const [approvedAt,setApprovedAt]=useState(''); const [change,setChange]=useState(''); const [comparison,setComparison]=useState<Compare|null>(null);
@@ -25,7 +25,7 @@ function AppContent({ user }: { user: User }){
  useEffect(() => { let active=true; supabase.from('projects').select('id').order('created_at',{ascending:true}).limit(1).maybeSingle().then(({data,error})=>{ if(active&&!error&&data?.id) setProjectId(data.id); }); return ()=>{active=false;}; }, [user.id]);
  async function analyze(){
   setError('');setLoading(true);
-  try{const response=await fetch(API+'/api/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({request})});const data=await response.json();if(!response.ok)throw new Error(data.detail||'Analysis failed');if(!data.project_blueprint||!data.scope_risks||!Array.isArray(data.scope_risks.items)||!Array.isArray(data.contradictions))throw new Error('The backend is still updating to the latest BriefReady version. Please retry shortly.');let activeProjectId=projectId;
+  try{const response=await fetch(API+'/api/analyze',{method:'POST',headers:{'Content-Type':'application/json','Authorization':`Bearer ${accessToken}`},body:JSON.stringify({request})});const data=await response.json();if(!response.ok)throw new Error(data.detail||'Analysis failed');if(!data.project_blueprint||!data.scope_risks||!Array.isArray(data.scope_risks.items)||!Array.isArray(data.contradictions))throw new Error('The backend is still updating to the latest BriefReady version. Please retry shortly.');let activeProjectId=projectId;
    if(!activeProjectId){
     const {data:project,error:projectError}=await supabase.from('projects').insert({owner_id:user.id,name:'My BriefReady Workspace',description:'Personal workspace for client requests, evidence-backed briefs and scope reviews.'}).select('id').single();
     if(projectError) throw projectError;
@@ -42,7 +42,7 @@ function AppContent({ user }: { user: User }){
  }
  async function compare(){
   setError('');setLoading(true);
-  try{const response=await fetch(API+'/api/compare-scope',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({approved_brief:approved,new_request:change})});const data=await response.json();if(!response.ok)throw new Error(data.detail||'Scope comparison failed');if(projectId){
+  try{const response=await fetch(API+'/api/compare-scope',{method:'POST',headers:{'Content-Type':'application/json','Authorization':`Bearer ${accessToken}`},body:JSON.stringify({approved_brief:approved,new_request:change})});const data=await response.json();if(!response.ok)throw new Error(data.detail||'Scope comparison failed');if(projectId){
     const {data:requestRow,error:requestError}=await supabase.from('client_requests').insert({project_id:projectId,created_by:user.id,title:'Scope change request',source_text:change,source_type:'pasted_text'}).select('id').single();
     if(requestError) throw requestError;
     const {error:saveError}=await supabase.from('scope_comparisons').insert({project_id:projectId,new_request_id:requestRow.id,created_by:user.id,result:data});
@@ -125,7 +125,7 @@ function AuthGate(){
  }
  if(!isSupabaseConfigured) return <main className="auth-shell"><section className="card"><h1>Connect BriefReady</h1><p>Set the Supabase URL and publishable key in the frontend environment to enable secure accounts and cloud saving.</p></section></main>;
  if(!session) return <main className="auth-shell"><section className="card auth-card"><a className="brand"><span><Layers3/></span>briefready</a><h1>{mode==='signin'?'Welcome back':'Create your account'}</h1><p>Sign in to securely save client requests, briefs and project history.</p><form onSubmit={submit}><label className="field-label">Email</label><input type="email" required autoComplete="email" value={email} onChange={e=>setEmail(e.target.value)}/><label className="field-label">Password</label><input type="password" required minLength={8} autoComplete={mode==='signin'?'current-password':'new-password'} value={password} onChange={e=>setPassword(e.target.value)}/><button className="primary" disabled={busy}>{busy?'Please wait…':mode==='signin'?'Sign in':'Create account'}</button></form>{message&&<p className="error">{message}</p>}<p><button onClick={()=>{setMode(mode==='signin'?'signup':'signin');setMessage('');}}>{mode==='signin'?'Create a new account':'Already have an account? Sign in'}</button></p><small>Protected by Supabase Auth and database row-level security.</small></section></main>;
- return <><div className="account-bar"><span>{session.user.email}</span><button onClick={()=>supabase.auth.signOut()}>Sign out</button></div><AppContent user={session.user}/></>;
+ return <><div className="account-bar"><span>{session.user.email}</span><button onClick={()=>supabase.auth.signOut()}>Sign out</button></div><AppContent user={session.user} accessToken={session.access_token}/></>;
 }
 
 createRoot(document.getElementById('root')!).render(<React.StrictMode><AuthGate/></React.StrictMode>);
