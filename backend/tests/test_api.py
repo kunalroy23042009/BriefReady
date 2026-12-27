@@ -1,7 +1,14 @@
-import pytest\nfrom fastapi.testclient import TestClient
+import pytest
+from fastapi.testclient import TestClient
 from app import main
 
-client = TestClient(main.app)\n\n@pytest.fixture(autouse=True)\ndef mock_authenticated_user():\n    main.app.dependency_overrides[main.require_user] = lambda: {\"id\": \"test-user\"}\n    yield\n    main.app.dependency_overrides.clear()
+client = TestClient(main.app)
+
+@pytest.fixture(autouse=True)
+def mock_authenticated_user():
+    main.app.dependency_overrides[main.require_user] = lambda: {"id": "test-user"}
+    yield
+    main.app.dependency_overrides.clear()
 
 def test_health_endpoint():
     response = client.get("/api/health")
@@ -31,4 +38,8 @@ def test_compare_scope_endpoint_validates_short_inputs():
         "approved_brief":"short", "new_request":"also short"
     })
     assert response.status_code == 422
-\n\ndef test_analyze_requires_authentication():\n    main.app.dependency_overrides.clear()\n    response = client.post("/api/analyze", json={"request":"Build a website with a login feature."})\n    assert response.status_code == 401\n
+
+def test_analyze_requires_authentication():
+    main.app.dependency_overrides.clear()
+    response = client.post("/api/analyze", json={"request":"Build a website with a login feature."})
+    assert response.status_code == 401
