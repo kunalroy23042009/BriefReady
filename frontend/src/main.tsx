@@ -22,7 +22,41 @@ function AppContent({ user, accessToken }: { user: User; accessToken: string }){
  const [answers,setAnswers]=useState<Record<number,string>>({});
  const [versions,setVersions]=useState<{label:string;brief:string;time:string}[]>([]);
  const [projectId,setProjectId]=useState<string|null>(null); const [briefId,setBriefId]=useState<string|null>(null); const [approvalId,setApprovalId]=useState<string|null>(null); const [versionNumber,setVersionNumber]=useState(1); const [questionIds,setQuestionIds]=useState<string[]>([]); const [taskIds,setTaskIds]=useState<string[]>([]);
- useEffect(() => { let active=true; supabase.from('projects').select('id').order('created_at',{ascending:true}).limit(1).maybeSingle().then(({data,error})=>{ if(active&&!error&&data?.id) setProjectId(data.id); }); return ()=>{active=false;}; }, [user.id]);
+ useEffect(() => {
+  let active=true;
+  async function restoreWorkspace(){
+   const {data:project,error:projectError}=await supabase.from('projects').select('id').order('created_at',{ascending:true}).limit(1).maybeSingle();
+   if(!active||projectError||!project?.id) return;
+   const id=project.id; setProjectId(id);
+   const [analysisResult,briefResult,requestResult,taskResult,questionResult,comparisonResult]=await Promise.all([
+    supabase.from('analyses').select('result').eq('project_id',id).order('created_at',{ascending:false}).limit(1).maybeSingle(),
+    supabase.from('briefs').select('id,content,current_version').eq('project_id',id).order('updated_at',{ascending:false}).limit(1).maybeSingle(),
+    supabase.from('client_requests').select('source_text').eq('project_id',id).order('created_at',{ascending:false}).limit(1).maybeSingle(),
+    supabase.from('project_tasks').select('id,position,status').eq('project_id',id).order('position'),
+    supabase.from('clarification_questions').select('id').eq('project_id',id).order('created_at'),
+    supabase.from('scope_comparisons').select('result').eq('project_id',id).order('created_at',{ascending:false}).limit(1).maybeSingle()
+   ]);
+   if(!active) return;
+   if(analysisResult.data?.result) setResult(analysisResult.data.result as Result);
+   if(briefResult.data){setBriefId(briefResult.data.id);setBrief(briefResult.data.content);setVersionNumber(briefResult.data.current_version||1);}
+   if(requestResult.data?.source_text) setRequest(requestResult.data.source_text);
+   if(taskResult.data){const rows=[...taskResult.data].sort((a:any,b:any)=>a.position-b.position);setTaskIds(rows.map((x:any)=>x.id));setCompleted(rows.map((x:any,i:number)=>x.status==='done'?i:-1).filter((i:number)=>i>=0));}
+   if(questionResult.data) setQuestionIds(questionResult.data.map((x:any)=>x.id));
+   if(comparisonResult.data?.result) setComparison(comparisonResult.data.result as Compare);
+   if(briefResult.data?.id){
+    const {data:versionsData}=await supabase.from('brief_versions').select('version_number,content,created_at').eq('brief_id',briefResult.data.id).order('version_number');
+    if(active&&versionsData) setVersions(versionsData.map((v:any)=>({label:'Version '+v.version_number,brief:v.content,time:new Date(v.created_at).toLocaleString()})));
+    const {data:approval}=await supabase.from('scope_approvals').select('id,version_number,approved_at').eq('brief_id',briefResult.data.id).order('approved_at',{ascending:false}).limit(1).maybeSingle();
+    if(active&&approval){
+     setApprovalId(approval.id);setApprovedAt(new Date(approval.approved_at).toLocaleString());
+     const {data:approvedVersion}=await supabase.from('brief_versions').select('content').eq('brief_id',briefResult.data.id).eq('version_number',approval.version_number).maybeSingle();
+     if(active&&approvedVersion) setApproved(approvedVersion.content);
+    }
+   }
+  }
+  restoreWorkspace();
+  return ()=>{active=false;};
+ }, [user.id]);
  async function analyze(){
   setError('');setLoading(true);
   try{const response=await fetch(API+'/api/analyze',{method:'POST',headers:{'Content-Type':'application/json','Authorization':`Bearer ${accessToken}`},body:JSON.stringify({request})});const data=await response.json();if(!response.ok)throw new Error(data.detail||'Analysis failed');if(!data.project_blueprint||!data.scope_risks||!Array.isArray(data.scope_risks.items)||!Array.isArray(data.contradictions))throw new Error('The backend is still updating to the latest BriefReady version. Please retry shortly.');let activeProjectId=projectId;
