@@ -15,13 +15,13 @@ const API=import.meta.env.VITE_API_URL||'';
 function App(){
  const [request,setRequest]=useState(''); const [result,setResult]=useState<Result|null>(null);
  const [brief,setBrief]=useState(''); const [tab,setTab]=useState('all'); const [error,setError]=useState('');
- const [approved,setApproved]=useState(''); const [change,setChange]=useState(''); const [comparison,setComparison]=useState<Compare|null>(null);
+ const [approved,setApproved]=useState(''); const [approvedAt,setApprovedAt]=useState(''); const [change,setChange]=useState(''); const [comparison,setComparison]=useState<Compare|null>(null);
  const [loading,setLoading]=useState(false); const [completed,setCompleted]=useState<number[]>([]);
  const [answers,setAnswers]=useState<Record<number,string>>({});
  const [versions,setVersions]=useState<{label:string;brief:string;time:string}[]>([]);
  async function analyze(){
   setError('');setLoading(true);
-  try{const response=await fetch(API+'/api/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({request})});const data=await response.json();if(!response.ok)throw new Error(data.detail||'Analysis failed');setResult(data);setBrief(data.draft_brief);setCompleted([]);setApproved(data.draft_brief);setComparison(null);}
+  try{const response=await fetch(API+'/api/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({request})});const data=await response.json();if(!response.ok)throw new Error(data.detail||'Analysis failed');setResult(data);setBrief(data.draft_brief);setCompleted([]);setApproved('');setApprovedAt('');setComparison(null);}
   catch(e){setError(e instanceof Error?e.message:'Could not reach API.');}finally{setLoading(false);}
  }
  async function compare(){
@@ -63,9 +63,9 @@ function App(){
     <div className="grid"><textarea value={brief} onChange={e=>setBrief(e.target.value)}/><div><h3>Prioritized client questions</h3>{result.prioritized_questions.map((q,i)=><div className="question" key={i}><span><b>{q.priority.toUpperCase()}</b> · {q.question}<small>{q.reason}</small></span></div>)}<button onClick={()=>copy(result.prioritized_questions.map((q,i)=>(i+1)+'. ['+q.priority.toUpperCase()+'] '+q.question).join('\n'))}>Copy questions</button></div></div>
    </section>
    <section className="card brief"><div><small>STEP 05</small><h2>Scope change radar</h2><p>Compare a later client message with the approved brief before accepting new work.</p></div>
-    <label className="field-label">Approved baseline brief</label><textarea value={approved} onChange={e=>setApproved(e.target.value)} placeholder="Paste or edit the approved scope baseline..."/>
+    <div className="approval-bar"><b>{approvedAt?'Approved baseline captured':'No approved baseline yet'}</b><span>{approvedAt||'Review the editable brief above, then explicitly approve it here.'}</span></div><button onClick={()=>{setApproved(brief);setApprovedAt(new Date().toLocaleString());setComparison(null);}}>Approve current brief as scope baseline</button><label className="field-label">Approved baseline brief</label><textarea value={approved} onChange={e=>{setApproved(e.target.value);setApprovedAt('');setComparison(null);}} placeholder="Approve the reviewed brief above, or paste an existing approved scope..."/>
     <label className="field-label">New client request / change</label><textarea value={change} onChange={e=>setChange(e.target.value)} placeholder="Paste the new request or change..."/>
-    <button className="primary" disabled={approved.trim().length<12||change.trim().length<12||loading} onClick={compare}>{loading?'Comparing...':'Compare against approved scope'}</button>
+    <button className="primary" disabled={!approvedAt||approved.trim().length<12||change.trim().length<12||loading} onClick={compare}>{loading?'Comparing...':'Compare against approved scope'}</button>
     {comparison&&<div className="comparison"><div className="risk-summary"><b>Change risk: {comparison.change_risk.toUpperCase()}</b></div><h3>Newly detected items ({comparison.added.length})</h3>{comparison.added.map((x,i)=><p key={i}>+ {x.requirement}<small>Evidence: “{x.evidence}”</small></p>)}<h3>Retained items ({comparison.retained.length})</h3>{comparison.retained.map((x,i)=><p key={i}>✓ {x.requirement}</p>)}<h3>Not repeated in new message ({comparison.not_repeated_in_new_request.length})</h3>{comparison.not_repeated_in_new_request.map((x,i)=><p key={i}>? {x.requirement}</p>)}<div className="note">{comparison.recommendation} {comparison.notice}</div></div>}
    </section>
   </>}
