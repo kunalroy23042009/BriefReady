@@ -32,16 +32,20 @@ function AppContent({ user, accessToken }: { user: User; accessToken: string }){
    const {data:project,error:projectError}=await supabase.from('projects').select('id,name').order('created_at',{ascending:true}).limit(1).maybeSingle();
    if(!active||projectError||!project?.id) return;
    const id=project.id; setProjectId(id); setWorkspaceName(project.name||'My BriefReady Workspace');
-   const [analysisResult,briefResult,requestResult,taskResult,questionResult,answerResult,comparisonResult]=await Promise.all([
+   const [analysisResult,briefResult,requestResult,comparisonResult]=await Promise.all([
     supabase.from('analyses').select('result').eq('project_id',id).order('created_at',{ascending:false}).limit(1).maybeSingle(),
     supabase.from('briefs').select('id,content,current_version').eq('project_id',id).order('updated_at',{ascending:false}).limit(1).maybeSingle(),
     supabase.from('client_requests').select('source_text').eq('project_id',id).order('created_at',{ascending:false}).limit(1).maybeSingle(),
-    supabase.from('project_tasks').select('id,position,status').eq('project_id',id).order('position'),
-    supabase.from('clarification_questions').select('id').eq('project_id',id).order('created_at'),
-    supabase.from('clarification_answers').select('question_id,answer').eq('project_id',id).order('created_at'),
     supabase.from('scope_comparisons').select('result').eq('project_id',id).order('created_at',{ascending:false}).limit(1).maybeSingle()
    ]);
    if(!active) return;
+   const latestBriefId=briefResult.data?.id;
+   const [taskResult,questionResult]=latestBriefId?await Promise.all([
+    supabase.from('project_tasks').select('id,position,status').eq('project_id',id).eq('brief_id',latestBriefId).order('position'),
+    supabase.from('clarification_questions').select('id').eq('project_id',id).eq('brief_id',latestBriefId).order('created_at')
+   ]):[{data:[]},{data:[]}];
+   const latestQuestionIds=(questionResult.data||[]).map((q:any)=>q.id);
+   const answerResult=latestQuestionIds.length?await supabase.from('clarification_answers').select('question_id,answer').eq('project_id',id).in('question_id',latestQuestionIds).order('created_at'):{data:[]};
    if(analysisResult.data?.result) setResult(analysisResult.data.result as Result);
    if(briefResult.data){setBriefId(briefResult.data.id);setBrief(briefResult.data.content);setVersionNumber(briefResult.data.current_version||1);}
    if(requestResult.data?.source_text) setRequest(requestResult.data.source_text);
