@@ -191,7 +191,7 @@ function AuthGate(){
   });
   const params=new URLSearchParams(window.location.hash.replace(/^#/,''));
   const authError=params.get('error_description')||params.get('error');
-  if(authError){setMessage(decodeURIComponent(authError.replace(/\+/g,' ')));window.history.replaceState({},document.title,window.location.pathname+window.location.search);}
+  if(authError){let readable=authError;try{readable=decodeURIComponent(authError.replace(/\+/g,' '));}catch{}setMessage(readable);window.history.replaceState({},document.title,window.location.pathname+window.location.search);}
   return ()=>{alive=false;subscription.unsubscribe();};
  },[]);
 
@@ -204,7 +204,7 @@ function AuthGate(){
     if(error)throw error;
     if(data.session){setNotice('Your account is ready. Welcome to BriefReady.');}
     else{setNotice('Account created. Check your inbox and confirm your email before signing in.');setMode('signin');}
-   }else if(mode==='reset'){
+   }else if(mode==='recovery'){
     const {error}=await supabase.auth.updateUser({password});
     if(error)throw error;
     setNotice('Password updated successfully. You can continue to your workspace.');
@@ -249,7 +249,7 @@ function AuthGate(){
  async function signOut(){
   setBusy(true);
   const {error}=await supabase.auth.signOut();
-  if(error)setMessage(error.message);
+  if(error){setMessage(error.message);setBusy(false);return;}
   setSession(null);setBusy(false);
  }
  if(!isSupabaseConfigured)return <main className="auth-shell"><section className="auth-card auth-card-wide"><Brand/><h1>Connect your workspace.</h1><p>Supabase environment settings are missing from the frontend deployment. Add the project URL and publishable key in Render, then redeploy.</p><div className="auth-alert">Authentication is unavailable until the environment is configured.</div></section></main>;
@@ -269,14 +269,15 @@ function AuthGate(){
     <div className="auth-card-top"><span className="eyebrow">{mode==='signup'?'START SOMETHING GREAT':mode==='reset'?'ACCOUNT RECOVERY':'YOUR WORKSPACE AWAITS'}</span><span className="secure-label"><ShieldCheck size={13}/> Secure access</span></div>
     <h2>{mode==='signin'?'Welcome back.':mode==='signup'?'Create your space.':mode==='recovery'?'Choose a new password.':'Reset your password.'}</h2>
     <p className="auth-intro">{mode==='signin'?'Pick up where your best thinking left off.':mode==='signup'?'A calmer, clearer way to take every project forward.':mode==='recovery'?'Set a new password to secure your account.':'We’ll send a secure link to your inbox.'}</p>
-    {mode!=='reset'&&<button type="button" className="oauth-button" onClick={signInWithGoogle} disabled={busy}><span className="google-mark">G</span><span>Continue with Google</span><ArrowRight size={15}/></button>}
-    {mode!=='reset'&&<div className="auth-divider"><span>OR USE YOUR EMAIL</span></div>}
+    {mode==='signin'&&GOOGLE_OAUTH_ENABLED&&<button type="button" className="oauth-button" onClick={signInWithGoogle} disabled={busy}><span className="google-mark">G</span><span>Continue with Google</span><ArrowRight size={15}/></button>}
+    {mode==='signin'&&!GOOGLE_OAUTH_ENABLED&&<p className="auth-intro">Google sign-in is not connected yet. Use your email and password for now.</p>}
+    {mode==='signin'&&GOOGLE_OAUTH_ENABLED&&<div className="auth-divider"><span>OR USE YOUR EMAIL</span></div>}
     <form onSubmit={submit}>
-     <label className="field-label" htmlFor="auth-email">Email address</label>
-     <input id="auth-email" type="email" required autoComplete="email" placeholder="you@company.com" value={email} onChange={e=>setEmail(e.target.value)}/>
+     {mode!=='recovery'&&<><label className="field-label" htmlFor="auth-email">Email address</label>
+     <input id="auth-email" type="email" required autoComplete="email" placeholder="you@company.com" value={email} onChange={e=>setEmail(e.target.value)}/></>}
      {(mode==='signin'||mode==='signup')&&<><div className="password-label"><label className="field-label" htmlFor="auth-password">Password</label>{mode==='signin'&&<button type="button" className="text-action" onClick={()=>{setMode('reset');setMessage('');setNotice('');}}>Forgot password?</button>}</div><div className="password-wrap"><input id="auth-password" type={showPassword?'text':'password'} required minLength={8} autoComplete={mode==='signin'?'current-password':'new-password'} placeholder="At least 8 characters" value={password} onChange={e=>setPassword(e.target.value)}/><button type="button" className="password-toggle" aria-label={showPassword?'Hide password':'Show password'} onClick={()=>setShowPassword(v=>!v)}>{showPassword?'Hide':'Show'}</button></div></>}
      {mode==='recovery'&&<><label className="field-label" htmlFor="new-password">New password</label><input id="new-password" type="password" required minLength={8} autoComplete="new-password" placeholder="At least 8 characters" value={password} onChange={e=>setPassword(e.target.value)}/></>}
-     <button className="primary auth-submit" disabled={busy}>{busy?'Please wait…':mode==='signin'?'Sign in to BriefReady':mode==='signup'?'Create my account':'Save new password'}<ArrowRight size={16}/></button>
+     {mode!=='reset'&&<button className="primary auth-submit" disabled={busy}>{busy?'Please wait…':mode==='signin'?'Sign in to BriefReady':mode==='signup'?'Create my account':'Save new password'}<ArrowRight size={16}/></button>}
     </form>
     {mode==='reset'&&<button className="primary auth-submit" type="button" disabled={busy} onClick={sendReset}>{busy?'Sending…':'Email me a password reset link'}<ArrowRight size={16}/></button>}
     {message&&<div className="auth-alert" role="alert">{message}</div>}
