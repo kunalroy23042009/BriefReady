@@ -196,7 +196,7 @@ function AuthGate(){
  },[]);
 
  async function submit(e:React.FormEvent){
-  e.preventDefault();setBusy(true);setMessage('');setNotice('');
+  e.preventDefault();if(mode==='reset'){await sendReset();return;}setBusy(true);setMessage('');setNotice('');
   try{
    if(!isSupabaseConfigured)throw new Error('Authentication is not configured. Check the frontend Supabase environment variables.');
    if(mode==='signup'){
