@@ -10,3 +10,13 @@
 .comparison{margin-top:16px;border-top:1px solid #eff0f5;padding-top:12px}.comparison h3{margin:15px 0 7px}.comparison p{font-size:11px;line-height:1.5}
 .answer-input{width:100%;min-height:62px;margin-top:8px;padding:9px;border:1px solid #e7e9f0;border-radius:7px;font:11px 'DM Sans';resize:vertical}.version-history{margin-top:22px;padding-top:14px;border-top:1px solid #eff0f5}.version-history .question{align-items:center;justify-content:space-between}
 .approval-bar{display:flex;flex-direction:column;gap:4px;padding:12px 14px;margin:12px 0;background:#f5f5ff;border:1px solid #e4e4fa;border-radius:8px;font-size:11px}.approval-bar span{color:#858c9b}
+
+
+.auth-shell{min-height:100vh;display:grid;place-items:center;padding:24px;background:#f7f8fc}
+.auth-card{width:min(100%,440px);padding:28px}
+.auth-card h1{font:800 28px Manrope;margin:26px 0 8px}
+.auth-card>p{font-size:12px;color:#818899;line-height:1.6}
+.auth-card form{display:grid;gap:9px;margin:22px 0}
+.auth-card input{width:100%;padding:13px;border:1px solid #e4e6ef;border-radius:8px;font:14px 'DM Sans';outline-color:#aaaafa}
+.auth-card form button{justify-content:center;margin-top:8px;padding:13px}
+.account-bar{max-width:1000px;margin:0 auto;padding:10px 24px;display:flex;justify-content:flex-end;align-items:center;gap:12px;color:#7c8496;font-size:11px}
