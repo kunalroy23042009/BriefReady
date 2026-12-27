@@ -28,7 +28,7 @@ function AppContent({ user, accessToken }: { user: User; accessToken: string }){
    const {data:project,error:projectError}=await supabase.from('projects').select('id').order('created_at',{ascending:true}).limit(1).maybeSingle();
    if(!active||projectError||!project?.id) return;
    const id=project.id; setProjectId(id);
-   const [analysisResult,briefResult,requestResult,taskResult,questionResult,comparisonResult]=await Promise.all([
+   const [analysisResult,briefResult,requestResult,taskResult,questionResult,answerResult,comparisonResult]=await Promise.all([
     supabase.from('analyses').select('result').eq('project_id',id).order('created_at',{ascending:false}).limit(1).maybeSingle(),
     supabase.from('briefs').select('id,content,current_version').eq('project_id',id).order('updated_at',{ascending:false}).limit(1).maybeSingle(),
     supabase.from('client_requests').select('source_text').eq('project_id',id).order('created_at',{ascending:false}).limit(1).maybeSingle(),
@@ -41,7 +41,7 @@ function AppContent({ user, accessToken }: { user: User; accessToken: string }){
    if(briefResult.data){setBriefId(briefResult.data.id);setBrief(briefResult.data.content);setVersionNumber(briefResult.data.current_version||1);}
    if(requestResult.data?.source_text) setRequest(requestResult.data.source_text);
    if(taskResult.data){const rows=[...taskResult.data].sort((a:any,b:any)=>a.position-b.position);setTaskIds(rows.map((x:any)=>x.id));setCompleted(rows.map((x:any,i:number)=>x.status==='done'?i:-1).filter((i:number)=>i>=0));}
-   if(questionResult.data) setQuestionIds(questionResult.data.map((x:any)=>x.id));
+   if(questionResult.data){setQuestionIds(questionResult.data.map((x:any)=>x.id));if(answerResult.data){const restored:Record<number,string>={};questionResult.data.forEach((q:any,i:number)=>{const answer=[...answerResult.data].reverse().find((a:any)=>a.question_id===q.id);if(answer) restored[i]=answer.answer;});setAnswers(restored);}}
    if(comparisonResult.data?.result) setComparison(comparisonResult.data.result as Compare);
    if(briefResult.data?.id){
     const {data:versionsData}=await supabase.from('brief_versions').select('version_number,content,created_at').eq('brief_id',briefResult.data.id).order('version_number');
@@ -104,10 +104,14 @@ function AppContent({ user, accessToken }: { user: User; accessToken: string }){
  }
  async function approveBaseline(){
   if(!briefId||!projectId){setError('Analyze a request and save its brief before approving a baseline.');return;}
-  const {error:updateError}=await supabase.from('briefs').update({content:brief,status:'approved',updated_at:new Date().toISOString()}).eq('id',briefId);
+  const next=versionNumber+1;
+  const {error:versionError}=await supabase.from('brief_versions').insert({project_id:projectId,brief_id:briefId,version_number:next,content:brief,change_note:'Approved scope baseline',created_by:user.id});
+  if(versionError){setError(versionError.message);return;}
+  const {error:updateError}=await supabase.from('briefs').update({content:brief,status:'approved',current_version:next,updated_at:new Date().toISOString()}).eq('id',briefId);
   if(updateError){setError(updateError.message);return;}
-  const {data,error}=await supabase.from('scope_approvals').insert({project_id:projectId,brief_id:briefId,version_number:versionNumber,approved_by:user.id,approval_note:'Approved in BriefReady'}).select('id').single();
+  const {data,error}=await supabase.from('scope_approvals').insert({project_id:projectId,brief_id:briefId,version_number:next,approved_by:user.id,approval_note:'Approved in BriefReady'}).select('id').single();
   if(error){setError(error.message);return;}
+  setVersionNumber(next);setVersions(v=>[...v,{label:'Version '+next,brief,time:new Date().toLocaleString()}]);
   setApprovalId(data.id);setApproved(brief);setApprovedAt(new Date().toLocaleString());setComparison(null);
  }
   async function copy(value:string){try{await navigator.clipboard.writeText(value);}catch{setError('Clipboard unavailable; select and copy manually.');}}
