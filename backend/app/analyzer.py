@@ -32,6 +32,16 @@ MISSING_CHECKS = [
     ("Deployment and handover", r"\b(?:deploy|deployment|hosting|domain|handover|launch)\b", "Who owns hosting, deployment, and handover?", "medium"),
 ]
 
+def _evidence_metadata(source: str, quote: str | None, category: str) -> dict:
+    """Return an exact, zero-based source span for a verbatim evidence quote."""
+    slug = re.sub(r"[^a-z0-9]+", "-", category.casefold()).strip("-")
+    if not quote:
+        return {"finding_id": f"{slug}:missing", "evidence_start": None, "evidence_end": None}
+    start = source.find(quote)
+    if start < 0:
+        return {"finding_id": f"{slug}:unmatched", "evidence_start": None, "evidence_end": None}
+    return {"finding_id": f"{slug}:{start}", "evidence_start": start, "evidence_end": start + len(quote)}
+
 def _unique(items):
     seen = set()
     output = []
@@ -60,6 +70,7 @@ def analyze_request(request: str) -> dict:
                     "category": category, "status": "confirmed",
                     "detail": sentence, "evidence": match.group(0),
                     "reason": "Explicit wording found in the supplied request.",
+                    **_evidence_metadata(original, match.group(0), category),
                 })
                 break
 
@@ -70,6 +81,7 @@ def analyze_request(request: str) -> dict:
                     "category": "Vague wording", "status": "unclear",
                     "detail": f"The wording '{term}' is not objectively testable.",
                     "evidence": sentence, "reason": advice,
+                    **_evidence_metadata(original, sentence, "Vague wording"),
                 })
 
     for label, pattern, question, priority in MISSING_CHECKS:
@@ -78,6 +90,7 @@ def analyze_request(request: str) -> dict:
                 "category": label, "status": "missing",
                 "detail": f"{label} is not specified in the request.",
                 "evidence": None, "reason": question, "priority": priority,
+                **_evidence_metadata(original, None, label),
             })
 
     priority_order = {"high": 0, "medium": 1, "low": 2}
@@ -103,6 +116,9 @@ def analyze_request(request: str) -> dict:
         {
             "task": f"Confirm and plan: {item['detail']}",
             "source": item["evidence"],
+            "source_start": item.get("evidence_start"),
+            "source_end": item.get("evidence_end"),
+            "finding_id": item.get("finding_id"),
             "status": "confirmed",
             "completed": False,
         }
@@ -112,6 +128,9 @@ def analyze_request(request: str) -> dict:
         deliverables_checklist.append({
             "task": "Confirm the project's first concrete deliverable with the client.",
             "source": None,
+            "source_start": None,
+            "source_end": None,
+            "finding_id": "first-deliverable:missing",
             "status": "to_confirm",
             "completed": False,
         })
