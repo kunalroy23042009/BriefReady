@@ -31,3 +31,24 @@ def test_input_length_validation():
     import pytest
     with pytest.raises(ValueError):
         analyze_request("short")
+
+
+def test_confirmed_evidence_has_exact_source_offsets():
+    request = "Please build a website with a login feature for our team."
+    result = analyze_request(request)
+    finding = next(item for item in result["confirmed"] if item["category"] == "Features")
+    assert request[finding["evidence_start"]:finding["evidence_end"]] == finding["evidence"]
+    assert finding["finding_id"].endswith(f":{finding['evidence_start']}")
+
+def test_unclear_evidence_has_exact_source_offsets():
+    request = "Build a modern website for our studio."
+    result = analyze_request(request)
+    finding = result["unclear"][0]
+    assert request[finding["evidence_start"]:finding["evidence_end"]] == finding["evidence"]
+
+def test_missing_finding_has_no_fake_source_span():
+    result = analyze_request("Build a website for our studio.")
+    finding = next(item for item in result["missing"] if item["category"] == "Deadline")
+    assert finding["evidence"] is None
+    assert finding["evidence_start"] is None
+    assert finding["evidence_end"] is None
