@@ -89,3 +89,30 @@ def test_oversized_input_is_rejected():
 def test_compare_rejects_missing_inputs():
     with pytest.raises(ValueError):
         compare_scope("approved brief", "new request")
+
+
+def test_vague_term_evidence_is_the_exact_term_not_whole_sentence():
+    request = "Build a modern website for my shop."
+    item = next(x for x in analyze_request(request)["unclear"] if "modern" in x["detail"])
+    assert item["evidence"] == "modern"
+    assert request[item["evidence_start"]:item["evidence_end"]] == "modern"
+
+
+def test_explicit_responsibilities_are_extracted_with_source_evidence():
+    request = "We will provide the logo and the client will approve the final content."
+    result = analyze_request(request)
+    responsibility = next(x for x in result["confirmed"] if x["category"] == "Responsibilities")
+    assert responsibility["evidence"] in request
+    assert request[responsibility["evidence_start"]:responsibility["evidence_end"]] == responsibility["evidence"]
+
+
+def test_mobile_friendly_constraint_is_extracted():
+    request = "Build a website and make it mobile-friendly."
+    result = analyze_request(request)
+    constraint = next(x for x in result["confirmed"] if x["category"] == "Constraints")
+    assert constraint["evidence"] == "mobile-friendly"
+
+
+def test_content_not_decided_is_a_missing_ownership_decision():
+    result = analyze_request("Build a website. The website content is not decided yet.")
+    assert any(x["category"] == "Content ownership" for x in result["missing"])
