@@ -161,43 +161,135 @@ function AppContent({ user, accessToken }: { user: User; accessToken: string }){
 }
 function AuthGate(){
  const [session,setSession]=useState<any>(null);
+ const [sessionLoading,setSessionLoading]=useState(true);
  const [email,setEmail]=useState('');
  const [password,setPassword]=useState('');
- const [mode,setMode]=useState<'signin'|'signup'>('signin');
+ const [mode,setMode]=useState<'signin'|'signup'|'reset'>('signin');
  const [busy,setBusy]=useState(false);
  const [message,setMessage]=useState('');
- React.useEffect(()=>{
-  if(!supabase) return;
-  supabase.auth.getSession().then(({data})=>setSession(data.session));
-  const {data:{subscription}}=supabase.auth.onAuthStateChange((_event,next)=>setSession(next));
-  return ()=>subscription.unsubscribe();
+ const [notice,setNotice]=useState('');
+ const [showPassword,setShowPassword]=useState(false);
+
+ useEffect(()=>{
+  let alive=true;
+  const {data:{subscription}}=supabase.auth.onAuthStateChange((event,next)=>{
+   if(!alive)return;
+   setSession(next);
+   if(event==='PASSWORD_RECOVERY'){setMode('reset');setNotice('Choose a new password for your account.');}
+   if(event==='SIGNED_IN'){setMessage('');setNotice('You are securely signed in.');}
+  });
+  supabase.auth.getSession().then(({data,error})=>{
+   if(!alive)return;
+   if(error)setMessage(error.message);
+   setSession(data.session);
+   setSessionLoading(false);
+  }).catch(err=>{
+   if(!alive)return;
+   setMessage(err instanceof Error?err.message:'Could not restore your session.');
+   setSessionLoading(false);
+  });
+  const params=new URLSearchParams(window.location.hash.replace(/^#/,''));
+  const authError=params.get('error_description')||params.get('error');
+  if(authError){setMessage(decodeURIComponent(authError.replace(/\+/g,' ')));window.history.replaceState({},document.title,window.location.pathname+window.location.search);}
+  return ()=>{alive=false;subscription.unsubscribe();};
  },[]);
+
  async function submit(e:React.FormEvent){
-  e.preventDefault(); setBusy(true); setMessage('');
+  e.preventDefault();setBusy(true);setMessage('');setNotice('');
   try{
-   if(!isSupabaseConfigured) throw new Error('Supabase environment is not configured. Add VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY to the frontend deployment.');
+   if(!isSupabaseConfigured)throw new Error('Authentication is not configured. Check the frontend Supabase environment variables.');
    if(mode==='signup'){
-    const {data,error}=await supabase.auth.signUp({email,password,options:{data:{full_name:email.split('@')[0]},emailRedirectTo:window.location.origin}});
-    if(error) throw error;
-    if(!data.session) setMessage('Account created. Check your email to confirm your address, then sign in.');
+    const {data,error}=await supabase.auth.signUp({email:email.trim(),password,options:{data:{full_name:email.trim().split('@')[0]},emailRedirectTo:window.location.origin}});
+    if(error)throw error;
+    if(data.session){setNotice('Your account is ready. Welcome to BriefReady.');}
+    else{setNotice('Account created. Check your inbox and confirm your email before signing in.');setMode('signin');}
+   }else if(mode==='reset'){
+    const {error}=await supabase.auth.updateUser({password});
+    if(error)throw error;
+    setNotice('Password updated successfully. You can continue to your workspace.');
+    setMode('signin');setPassword('');
    }else{
-    const {error}=await supabase.auth.signInWithPassword({email,password});
-    if(error) throw error;
+    const {data,error}=await supabase.auth.signInWithPassword({email:email.trim(),password});
+    if(error)throw error;
+    if(!data.session)throw new Error('Sign-in did not return a session. Confirm your email and try again.');
+    setSession(data.session);
    }
-  }catch(err){setMessage(err instanceof Error?err.message:'Authentication failed.');}
+  }catch(err){setMessage(err instanceof Error?err.message:'Authentication failed. Please try again.');}
   finally{setBusy(false);}
  }
  async function signInWithGoogle(){
-  setBusy(true);setMessage('');
+  setBusy(true);setMessage('');setNotice('');
   try{
-   if(!isSupabaseConfigured) throw new Error('Supabase is not configured.');
-   const {error}=await supabase.auth.signInWithOAuth({provider:'google',options:{redirectTo:window.location.origin}});
-   if(error) throw error;
+   if(!isSupabaseConfigured)throw new Error('Authentication is not configured.');
+   const {error}=await supabase.auth.signInWithOAuth({provider:'google',options:{redirectTo:window.location.origin,queryParams:{access_type:'offline',prompt:'select_account'}}});
+   if(error)throw error;
   }catch(err){setMessage(err instanceof Error?err.message:'Google sign-in failed.');setBusy(false);}
  }
- if(!isSupabaseConfigured) return <main className="auth-shell"><section className="card"><h1>Connect BriefReady</h1><p>Set the Supabase URL and publishable key in the frontend environment to enable secure accounts and cloud saving.</p></section></main>;
- if(!session) return <main className="auth-shell"><section className="card auth-card"><a className="brand"><span><Layers3/></span>briefready</a><h1>{mode==='signin'?'Welcome back':'Create your account'}</h1><p>Sign in to securely save client requests, briefs and project history.</p><button type="button" className="oauth-button" onClick={signInWithGoogle} disabled={busy}><span className="google-mark">G</span>Continue with Google</button><div className="auth-divider"><span>or continue with email</span></div><form onSubmit={submit}><label className="field-label">Email</label><input type="email" required autoComplete="email" value={email} onChange={e=>setEmail(e.target.value)}/><label className="field-label">Password</label><input type="password" required minLength={8} autoComplete={mode==='signin'?'current-password':'new-password'} value={password} onChange={e=>setPassword(e.target.value)}/><button className="primary" disabled={busy}>{busy?'Please wait…':mode==='signin'?'Sign in':'Create account'}</button></form>{message&&<p className="error">{message}</p>}<p><button onClick={()=>{setMode(mode==='signin'?'signup':'signin');setMessage('');}}>{mode==='signin'?'Create a new account':'Already have an account? Sign in'}</button></p><small>Protected by Supabase Auth and database row-level security.</small></section></main>;
- return <><div className="account-bar"><span>{session.user.email}</span><button onClick={()=>supabase.auth.signOut()}>Sign out</button></div><AppContent user={session.user} accessToken={session.access_token}/></>;
+ async function sendReset(){
+  setBusy(true);setMessage('');setNotice('');
+  try{
+   if(!email.trim())throw new Error('Enter your email address first.');
+   const {error}=await supabase.auth.resetPasswordForEmail(email.trim(),{redirectTo:window.location.origin});
+   if(error)throw error;
+   setNotice('Password reset link sent. Check your email inbox.');
+  }catch(err){setMessage(err instanceof Error?err.message:'Could not send reset email.');}
+  finally{setBusy(false);}
+ }
+ async function resendConfirmation(){
+  setBusy(true);setMessage('');setNotice('');
+  try{
+   if(!email.trim())throw new Error('Enter your email address first.');
+   const {error}=await supabase.auth.resend({type:'signup',email:email.trim(),options:{emailRedirectTo:window.location.origin}});
+   if(error)throw error;
+   setNotice('A fresh confirmation email has been sent.');
+  }catch(err){setMessage(err instanceof Error?err.message:'Could not resend confirmation email.');}
+  finally{setBusy(false);}
+ }
+ async function signOut(){
+  setBusy(true);
+  const {error}=await supabase.auth.signOut();
+  if(error)setMessage(error.message);
+  setSession(null);setBusy(false);
+ }
+ if(!isSupabaseConfigured)return <main className="auth-shell"><section className="auth-card auth-card-wide"><Brand/><h1>Connect your workspace.</h1><p>Supabase environment settings are missing from the frontend deployment. Add the project URL and publishable key in Render, then redeploy.</p><div className="auth-alert">Authentication is unavailable until the environment is configured.</div></section></main>;
+ if(sessionLoading)return <main className="auth-shell"><div className="auth-loading"><span className="loader-orbit"/><p>Preparing your secure workspace…</p></div></main>;
+ if(!session)return <main className="auth-shell">
+  <div className="auth-scene" aria-hidden="true"><div className="scene-orb orb-one"/><div className="scene-orb orb-two"/><div className="scene-grid"/></div>
+  <section className="auth-layout">
+   <div className="auth-story">
+    <Brand/>
+    <div className="story-kicker"><Sparkles size={14}/> THE CLARITY STUDIO</div>
+    <h1>Make space for<br/><span>brilliant work.</span></h1>
+    <p>Turn scattered conversations into thoughtful briefs, aligned teams and projects that move with purpose.</p>
+    <div className="story-proof"><div className="proof-icon"><ShieldCheck size={18}/></div><div><b>Your work stays yours.</b><small>Private workspace · Secure sign-in · Saved as you build</small></div></div>
+    <div className="story-orbit"><span className="orbit-dot dot-a"/><span className="orbit-dot dot-b"/><span className="orbit-dot dot-c"/><div className="orbit-core"><Layers3 size={28}/></div></div>
+   </div>
+   <section className="auth-card">
+    <div className="auth-card-top"><span className="eyebrow">{mode==='signup'?'START SOMETHING GREAT':mode==='reset'?'ACCOUNT RECOVERY':'YOUR WORKSPACE AWAITS'}</span><span className="secure-label"><ShieldCheck size={13}/> Secure access</span></div>
+    <h2>{mode==='signin'?'Welcome back.':mode==='signup'?'Create your space.':'Reset your password.'}</h2>
+    <p className="auth-intro">{mode==='signin'?'Pick up where your best thinking left off.':mode==='signup'?'A calmer, clearer way to take every project forward.':'We’ll send a secure link to your inbox.'}</p>
+    {mode!=='reset'&&<button type="button" className="oauth-button" onClick={signInWithGoogle} disabled={busy}><span className="google-mark">G</span><span>Continue with Google</span><ArrowRight size={15}/></button>}
+    {mode!=='reset'&&<div className="auth-divider"><span>OR USE YOUR EMAIL</span></div>}
+    <form onSubmit={submit}>
+     <label className="field-label" htmlFor="auth-email">Email address</label>
+     <input id="auth-email" type="email" required autoComplete="email" placeholder="you@company.com" value={email} onChange={e=>setEmail(e.target.value)}/>
+     {mode!=='reset'&&<><div className="password-label"><label className="field-label" htmlFor="auth-password">Password</label>{mode==='signin'&&<button type="button" className="text-action" onClick={()=>{setMode('reset');setMessage('');setNotice('');}}>Forgot password?</button>}</div><div className="password-wrap"><input id="auth-password" type={showPassword?'text':'password'} required minLength={8} autoComplete={mode==='signin'?'current-password':'new-password'} placeholder="At least 8 characters" value={password} onChange={e=>setPassword(e.target.value)}/><button type="button" className="password-toggle" aria-label={showPassword?'Hide password':'Show password'} onClick={()=>setShowPassword(v=>!v)}>{showPassword?'Hide':'Show'}</button></div></>}
+     {mode==='reset'&&<><label className="field-label" htmlFor="new-password">New password</label><input id="new-password" type="password" required minLength={8} autoComplete="new-password" placeholder="At least 8 characters" value={password} onChange={e=>setPassword(e.target.value)}/></>}
+     <button className="primary auth-submit" disabled={busy}>{busy?'Please wait…':mode==='signin'?'Sign in to BriefReady':mode==='signup'?'Create my account':'Save new password'}<ArrowRight size={16}/></button>
+    </form>
+    {mode==='reset'&&<button className="secondary-action" type="button" disabled={busy} onClick={sendReset}>Email me a password reset link</button>}
+    {message&&<div className="auth-alert" role="alert">{message}</div>}
+    {notice&&<div className="auth-success" role="status">{notice}</div>}
+    {mode==='signin'&&<button className="secondary-action" type="button" disabled={busy} onClick={resendConfirmation}>Resend confirmation email</button>}
+    <div className="auth-switch">{mode==='signin'?"New to BriefReady?":"Already have an account?"}<button type="button" onClick={()=>{setMode(mode==='signin'?'signup':'signin');setMessage('');setNotice('');setPassword('');}}>{mode==='signin'?'Create an account':'Sign in'}</button></div>
+    <div className="auth-foot"><ShieldCheck size={14}/> Protected by Supabase authentication and row-level security.</div>
+   </section>
+  </section>
+  <footer className="auth-footer">BRIEFREADY <span>·</span> CLARITY IS A CREATIVE ADVANTAGE</footer>
+ </main>;
+ return <><div className="account-bar"><span className="account-identity"><span className="account-avatar">{(session.user.email||'U').slice(0,1).toUpperCase()}</span><span><b>{session.user.email}</b><small>Personal workspace</small></span></span><button onClick={signOut} disabled={busy}>Sign out</button></div><AppContent user={session.user} accessToken={session.access_token}/></>;
 }
+function Brand(){return <a className="brand" aria-label="BriefReady home"><span className="brand-mark"><Layers3 size={19}/></span><span>brief<span className="brand-accent">ready</span></span></a>}
+
 
 createRoot(document.getElementById('root')!).render(<React.StrictMode><AuthGate/></React.StrictMode>);
