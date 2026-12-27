@@ -45,9 +45,10 @@ def test_project_blueprint_contains_milestones_and_unresolved_decisions():
     assert result["project_blueprint"]["unresolved_decisions"]
     assert result["deliverables_checklist"]
 
-def test_blueprint_does_not_turn_missing_facts_into_confirmed_tasks():
+def test_blueprint_keeps_missing_decisions_unresolved():
     result = analyze_request("Build a website for my shop.")
-    assert all(x["status"] == "to_confirm" for x in result["deliverables_checklist"])
+    assert all(x["status"] == "confirmed" and x["source"] for x in result["deliverables_checklist"])
+    assert any(x["status"] == "to_confirm" for x in result["project_blueprint"]["unresolved_decisions"])
 
 def test_scope_comparison_detects_added_requirements():
     result = compare_scope(
