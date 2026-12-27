@@ -21,7 +21,7 @@ function AppContent({ user, accessToken }: { user: User; accessToken: string }){
  const [loading,setLoading]=useState(false); const [completed,setCompleted]=useState<number[]>([]);
  const [answers,setAnswers]=useState<Record<number,string>>({});
  const [versions,setVersions]=useState<{label:string;brief:string;time:string}[]>([]);
- const [projectId,setProjectId]=useState<string|null>(null);
+ const [projectId,setProjectId]=useState<string|null>(null); const [briefId,setBriefId]=useState<string|null>(null); const [approvalId,setApprovalId]=useState<string|null>(null); const [versionNumber,setVersionNumber]=useState(1); const [questionIds,setQuestionIds]=useState<string[]>([]); const [taskIds,setTaskIds]=useState<string[]>([]);
  useEffect(() => { let active=true; supabase.from('projects').select('id').order('created_at',{ascending:true}).limit(1).maybeSingle().then(({data,error})=>{ if(active&&!error&&data?.id) setProjectId(data.id); }); return ()=>{active=false;}; }, [user.id]);
  async function analyze(){
   setError('');setLoading(true);
@@ -35,8 +35,13 @@ function AppContent({ user, accessToken }: { user: User; accessToken: string }){
    if(requestError) throw requestError;
    const {error:analysisError}=await supabase.from('analyses').insert({project_id:activeProjectId,request_id:requestRow.id,created_by:user.id,analyzer_version:'1.1.0',result:data});
    if(analysisError) throw analysisError;
-   const {error:briefError}=await supabase.from('briefs').insert({project_id:activeProjectId,request_id:requestRow.id,created_by:user.id,title:'Project brief',content:data.draft_brief,status:'draft'});
+   const {data:briefRow,error:briefError}=await supabase.from('briefs').insert({project_id:activeProjectId,request_id:requestRow.id,created_by:user.id,title:'Project brief',content:data.draft_brief,status:'draft'}).select('id').single();
    if(briefError) throw briefError;
+   setBriefId(briefRow.id); setVersionNumber(1); setApprovalId(null);
+   const questionRows=(data.prioritized_questions||[]).map((q:any)=>({project_id:activeProjectId,brief_id:briefRow.id,question:q.question,priority:q.priority||'medium',reason:q.reason||null,created_by:user.id}));
+   if(questionRows.length){const {data:storedQuestions,error:questionError}=await supabase.from('clarification_questions').insert(questionRows).select('id');if(questionError) throw questionError;setQuestionIds((storedQuestions||[]).map((x:any)=>x.id));}else setQuestionIds([]);
+   const taskRows=(data.project_blueprint.tasks||[]).map((task:any,index:number)=>({project_id:activeProjectId,brief_id:briefRow.id,title:task.task,status:'todo',source_evidence:task.source||null,acceptance_criteria:task.acceptance_criteria||[],position:index,created_by:user.id}));
+   if(taskRows.length){const {data:storedTasks,error:taskError}=await supabase.from('project_tasks').insert(taskRows).select('id,position');if(taskError) throw taskError;setTaskIds((storedTasks||[]).sort((a:any,b:any)=>a.position-b.position).map((x:any)=>x.id));}else setTaskIds([]);
    setResult(data);setBrief(data.draft_brief);setCompleted([]);setAnswers({});setVersions([]);setApproved('');setApprovedAt('');setComparison(null);}
   catch(e){setError(e instanceof Error?e.message:'Could not reach API.');}finally{setLoading(false);}
  }
@@ -51,7 +56,25 @@ function AppContent({ user, accessToken }: { user: User; accessToken: string }){
    setComparison(data);}
   catch(e){setError(e instanceof Error?e.message:'Could not compare scope.');}finally{setLoading(false);}
  }
- async function copy(value:string){try{await navigator.clipboard.writeText(value);}catch{setError('Clipboard unavailable; select and copy manually.');}}
+ async function saveVersion(){
+  const next=versionNumber+1;
+  if(briefId&&projectId){
+   const {error}=await supabase.from('brief_versions').insert({project_id:projectId,brief_id:briefId,version_number:next,content:brief,change_note:'Manual save',created_by:user.id});
+   if(error){setError(error.message);return;}
+   const {error:updateError}=await supabase.from('briefs').update({content:brief,current_version:next,updated_at:new Date().toISOString()}).eq('id',briefId);
+   if(updateError){setError(updateError.message);return;}
+  }
+  setVersionNumber(next);setVersions(v=>[...v,{label:'Version '+next,brief,time:new Date().toLocaleString()}]);
+ }
+ async function approveBaseline(){
+  if(!briefId||!projectId){setError('Analyze a request and save its brief before approving a baseline.');return;}
+  const {error:updateError}=await supabase.from('briefs').update({content:brief,status:'approved',updated_at:new Date().toISOString()}).eq('id',briefId);
+  if(updateError){setError(updateError.message);return;}
+  const {data,error}=await supabase.from('scope_approvals').insert({project_id:projectId,brief_id:briefId,version_number:versionNumber,approved_by:user.id,approval_note:'Approved in BriefReady'}).select('id').single();
+  if(error){setError(error.message);return;}
+  setApprovalId(data.id);setApproved(brief);setApprovedAt(new Date().toLocaleString());setComparison(null);
+ }
+  async function copy(value:string){try{await navigator.clipboard.writeText(value);}catch{setError('Clipboard unavailable; select and copy manually.');}}
  function download(){const a=document.createElement('a');const url=URL.createObjectURL(new Blob([brief],{type:'text/markdown'}));a.href=url;a.download='briefready-project-brief.md';a.click();URL.revokeObjectURL(url);}
  const shown=result?result.items.filter(x=>tab==='all'||x.status===tab):[];
  return <>
@@ -77,15 +100,15 @@ function AppContent({ user, accessToken }: { user: User; accessToken: string }){
     </div>
    </section>
    <section className="card brief"><div className="head"><div><small>STEP 03</small><h2>Project blueprint</h2><p>Source-backed work plus unresolved decisions.</p></div><strong>{completed.length}/{result.project_blueprint.tasks.length} done</strong></div>
-    {result.project_blueprint.tasks.map((task,i)=><label className="question" key={task.finding_id}><input type="checkbox" checked={completed.includes(i)} onChange={e=>setCompleted(old=>e.target.checked?[...old,i]:old.filter(n=>n!==i))}/><span>{task.task}<small>{task.status.toUpperCase()} · {task.source?'Evidence: “'+task.source+'”':'To be confirmed'}</small>{task.acceptance_criteria.map((x,j)=><small key={j}>Acceptance: {x}</small>)}</span></label>)}
+    {result.project_blueprint.tasks.map((task,i)=><label className="question" key={task.finding_id}><input type="checkbox" checked={completed.includes(i)} onChange={async e=>{setCompleted(old=>e.target.checked?[...old,i]:old.filter(n=>n!==i));const id=taskIds[i];if(id) await supabase.from('project_tasks').update({status:e.target.checked?'done':'todo',updated_at:new Date().toISOString()}).eq('id',id);}}/><span>{task.task}<small>{task.status.toUpperCase()} · {task.source?'Evidence: “'+task.source+'”':'To be confirmed'}</small>{task.acceptance_criteria.map((x,j)=><small key={j}>Acceptance: {x}</small>)}</span></label>)}
     <h3>Milestones</h3>{result.project_blueprint.milestones.map((m,i)=><div className="milestone" key={m.name}><b>{i+1}. {m.name}</b><p>{m.exit_criteria}</p></div>)}
     <h3>Unresolved decisions</h3>{result.project_blueprint.unresolved_decisions.map((d,i)=><div className="question" key={i}><span><b>TO BE CONFIRMED · {d.decision}</b><small>{d.question}</small></span></div>)}
    </section>
-   <section className="card brief"><div className="head"><div><small>STEP 04</small><h2>Editable project brief</h2><p>Review, edit, copy or export before sharing.</p></div><div><button onClick={()=>{setVersions(v=>[...v,{label:'Version '+(v.length+1),brief,time:new Date().toLocaleString()}]);}}><FileText size={14}/> Save version</button> <button onClick={()=>copy(brief)}><Clipboard size={14}/> Copy</button> <button className="primary" onClick={download}><FileText size={14}/> Export .md</button></div></div>
-    <div className="grid"><textarea value={brief} onChange={e=>setBrief(e.target.value)}/><div><h3>Prioritized client questions</h3>{result.prioritized_questions.map((q,i)=><div className="question" key={i}><span><b>{q.priority.toUpperCase()}</b> · {q.question}<small>{q.reason}</small><textarea className="answer-input" value={answers[i]||''} onChange={e=>setAnswers(old=>({...old,[i]:e.target.value}))} placeholder="Record the client's answer (optional)..."/></span></div>)}<button onClick={()=>copy(result.prioritized_questions.map((q,i)=>(i+1)+'. ['+q.priority.toUpperCase()+'] '+q.question+(answers[i]?.trim()?'\nAnswer: '+answers[i].trim():'')).join('\n\n'))}>Copy questions + answers</button>{versions.length>0&&<div className="version-history"><h3>Brief versions</h3>{versions.map((v,i)=><div className="question" key={i}><span><b>{v.label}</b><small>{v.time}</small></span><button onClick={()=>setBrief(v.brief)}>Restore</button></div>)}</div>}</div></div>
+   <section className="card brief"><div className="head"><div><small>STEP 04</small><h2>Editable project brief</h2><p>Review, edit, copy or export before sharing.</p></div><div><button onClick={saveVersion}><FileText size={14}/> Save version</button> <button onClick={()=>copy(brief)}><Clipboard size={14}/> Copy</button> <button className="primary" onClick={download}><FileText size={14}/> Export .md</button></div></div>
+    <div className="grid"><textarea value={brief} onChange={e=>setBrief(e.target.value)}/><div><h3>Prioritized client questions</h3>{result.prioritized_questions.map((q,i)=><div className="question" key={i}><span><b>{q.priority.toUpperCase()}</b> · {q.question}<small>{q.reason}</small><textarea className="answer-input" value={answers[i]||''} onChange={e=>setAnswers(old=>({...old,[i]:e.target.value}))} onBlur={async e=>{const questionId=questionIds[i];const answer=e.target.value.trim();if(questionId&&answer) await supabase.from('clarification_answers').insert({project_id:projectId,question_id:questionId,answer,answered_by:user.id});}} placeholder="Record the client's answer (optional)..."/></span></div>)}<button onClick={()=>copy(result.prioritized_questions.map((q,i)=>(i+1)+'. ['+q.priority.toUpperCase()+'] '+q.question+(answers[i]?.trim()?'\nAnswer: '+answers[i].trim():'')).join('\n\n'))}>Copy questions + answers</button>{versions.length>0&&<div className="version-history"><h3>Brief versions</h3>{versions.map((v,i)=><div className="question" key={i}><span><b>{v.label}</b><small>{v.time}</small></span><button onClick={()=>setBrief(v.brief)}>Restore</button></div>)}</div>}</div></div>
    </section>
    <section className="card brief"><div><small>STEP 05</small><h2>Scope change radar</h2><p>Compare a later client message with the approved brief before accepting new work.</p></div>
-    <div className="approval-bar"><b>{approvedAt?'Approved baseline captured':'No approved baseline yet'}</b><span>{approvedAt||'Review the editable brief above, then explicitly approve it here.'}</span></div><button onClick={()=>{setApproved(brief);setApprovedAt('');setComparison(null);}}>Use current draft as baseline text</button> <button className="primary" disabled={approved.trim().length<12} onClick={()=>{setApprovedAt(new Date().toLocaleString());setComparison(null);}}>Confirm baseline approval</button><label className="field-label">Approved baseline brief</label><textarea value={approved} onChange={e=>{setApproved(e.target.value);setApprovedAt('');setComparison(null);}} placeholder="Approve the reviewed brief above, or paste an existing approved scope..."/>
+    <div className="approval-bar"><b>{approvedAt?'Approved baseline captured':'No approved baseline yet'}</b><span>{approvedAt||'Review the editable brief above, then explicitly approve it here.'}</span></div><button onClick={()=>{setApproved(brief);setApprovedAt('');setComparison(null);}}>Use current draft as baseline text</button> <button className="primary" disabled={approved.trim().length<12} onClick={approveBaseline}>Confirm baseline approval</button><label className="field-label">Approved baseline brief</label><textarea value={approved} onChange={e=>{setApproved(e.target.value);setApprovedAt('');setComparison(null);}} placeholder="Approve the reviewed brief above, or paste an existing approved scope..."/>
     <label className="field-label">New client request / change</label><textarea value={change} onChange={e=>setChange(e.target.value)} placeholder="Paste the new request or change..."/>
     <button className="primary" disabled={!approvedAt||approved.trim().length<12||change.trim().length<12||loading} onClick={compare}>{loading?'Comparing...':'Compare against approved scope'}</button>
     {comparison&&<div className="comparison"><div className="risk-summary"><b>Change risk: {comparison.change_risk.toUpperCase()}</b></div><h3>Newly detected items ({comparison.added.length})</h3>{comparison.added.map((x,i)=><p key={i}>+ {x.requirement}<small>Evidence: “{x.evidence}”</small></p>)}<h3>Retained items ({comparison.retained.length})</h3>{comparison.retained.map((x,i)=><p key={i}>✓ {x.requirement}</p>)}<h3>Not repeated in new message ({comparison.not_repeated_in_new_request.length})</h3>{comparison.not_repeated_in_new_request.map((x,i)=><p key={i}>? {x.requirement}</p>)}<div className="note">{comparison.recommendation} {comparison.notice}</div></div>}
