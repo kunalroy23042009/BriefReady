@@ -4,6 +4,7 @@ import re
 from typing import Any
 
 import httpx
+from .analyzer import _evidence_metadata
 
 SYSTEM_PROMPT = """You analyze a client's project request for a project-briefing tool.
 Identify only ambiguity, vague language, conflicting details, and useful clarification questions.
@@ -96,6 +97,7 @@ async def enrich_analysis(request: str, result: dict[str, Any]) -> dict[str, Any
                 "detail": str(item.get("detail") or "This detail needs clarification.")[:500],
                 "evidence": evidence,
                 "reason": str(item.get("reason") or "Confirm this interpretation with the client.")[:500],
+                **_evidence_metadata(request, evidence, str(item.get("category") or "AI clarification")[:80]),
             })
 
     # Keep deterministic findings first and never allow the LLM to create confirmed facts.
