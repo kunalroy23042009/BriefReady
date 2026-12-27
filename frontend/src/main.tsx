@@ -38,6 +38,8 @@ function AppContent({ user, accessToken }: { user: User; accessToken: string }){
    const {data:briefRow,error:briefError}=await supabase.from('briefs').insert({project_id:activeProjectId,request_id:requestRow.id,created_by:user.id,title:'Project brief',content:data.draft_brief,status:'draft'}).select('id').single();
    if(briefError) throw briefError;
    setBriefId(briefRow.id); setVersionNumber(1); setApprovalId(null);
+   const {error:initialVersionError}=await supabase.from('brief_versions').insert({project_id:activeProjectId,brief_id:briefRow.id,version_number:1,content:data.draft_brief,change_note:'Initial generated brief',created_by:user.id});
+   if(initialVersionError) throw initialVersionError;
    const questionRows=(data.prioritized_questions||[]).map((q:any)=>({project_id:activeProjectId,brief_id:briefRow.id,question:q.question,priority:q.priority||'medium',reason:q.reason||null,created_by:user.id}));
    if(questionRows.length){const {data:storedQuestions,error:questionError}=await supabase.from('clarification_questions').insert(questionRows).select('id');if(questionError) throw questionError;setQuestionIds((storedQuestions||[]).map((x:any)=>x.id));}else setQuestionIds([]);
    const taskRows=(data.project_blueprint.tasks||[]).map((task:any,index:number)=>({project_id:activeProjectId,brief_id:briefRow.id,title:task.task,status:'todo',source_evidence:task.source||null,acceptance_criteria:task.acceptance_criteria||[],position:index,created_by:user.id}));
@@ -50,7 +52,7 @@ function AppContent({ user, accessToken }: { user: User; accessToken: string }){
   try{const response=await fetch(API+'/api/compare-scope',{method:'POST',headers:{'Content-Type':'application/json','Authorization':`Bearer ${accessToken}`},body:JSON.stringify({approved_brief:approved,new_request:change})});const data=await response.json();if(!response.ok)throw new Error(data.detail||'Scope comparison failed');if(projectId){
     const {data:requestRow,error:requestError}=await supabase.from('client_requests').insert({project_id:projectId,created_by:user.id,title:'Scope change request',source_text:change,source_type:'pasted_text'}).select('id').single();
     if(requestError) throw requestError;
-    const {error:saveError}=await supabase.from('scope_comparisons').insert({project_id:projectId,new_request_id:requestRow.id,created_by:user.id,result:data});
+    const {error:saveError}=await supabase.from('scope_comparisons').insert({project_id:projectId,approval_id:approvalId,new_request_id:requestRow.id,created_by:user.id,result:data});
     if(saveError) throw saveError;
    }
    setComparison(data);}
