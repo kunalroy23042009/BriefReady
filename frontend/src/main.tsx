@@ -1,104 +1,74 @@
 import React, { useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { ArrowRight, CheckCircle2, AlertCircle, Clipboard, FileText, Layers3, Sparkles, ShieldCheck } from 'lucide-react';
+import { AlertTriangle, ArrowRight, CheckCircle2, Clipboard, FileText, Layers3, ShieldCheck, Sparkles } from 'lucide-react';
 import './style.css';
 
-type Item = { category: string; status: string; detail: string; evidence: string | null; reason: string; priority?: string; finding_id?: string; evidence_start?: number | null; evidence_end?: number | null };
-type ChecklistItem = { task: string; source: string | null; status: string; completed: boolean };
-type PriorityQuestion = { question: string; priority: string; reason: string };
-type Result = {
-  original_request: string; items: Item[]; confirmed: Item[]; unclear: Item[]; missing: Item[];
-  questions: string[]; prioritized_questions?: PriorityQuestion[]; deliverables_checklist?: ChecklistItem[];
-  draft_brief: string; completeness_score: number; evidence_coverage?: number; method: string;
-  ai_provider?: string; ai_status?: string; scope_risks?: string[];
-};
-const sample = 'Build a modern website for our fitness studio with three pages: Home, Classes and Contact. Add a class booking form and make it mobile-friendly. We need it ASAP. We will provide the logo, but the website content is not decided yet.';
-const API = import.meta.env.VITE_API_URL || '';
+type Finding = { category:string; status:string; detail:string; evidence:string|null; reason:string; priority?:string; finding_id?:string; evidence_start?:number|null; evidence_end?:number|null };
+type Question = { question:string; priority:string; reason:string; source?:string|null };
+type Risk = { risk:string; severity:string; impact:string; recommendation:string; source:string|null; finding_id:string };
+type Task = { task:string; status:string; source:string|null; finding_id:string; acceptance_criteria:string[]; completed:boolean };
+type Result = { original_request:string; items:Finding[]; confirmed:Finding[]; unclear:Finding[]; missing:Finding[]; contradictions:{category:string;detail:string;evidence:string[];reason:string;priority:string}[]; questions:string[]; prioritized_questions:Question[]; deliverables_checklist:Task[]; project_blueprint:{tasks:Task[];milestones:{name:string;exit_criteria:string}[];unresolved_decisions:{decision:string;status:string;question:string}[]}; draft_brief:string; evidence_coverage:number; method:string; ai_provider?:string; ai_status?:string; scope_risks:{level:string;score:number;items:Risk[]} };
+type Compare = { added:{requirement:string;evidence:string}[]; retained:{requirement:string;evidence:string}[]; not_repeated_in_new_request:{requirement:string;evidence:string}[]; change_risk:string; recommendation:string; notice:string };
+const sample='Build a modern website for our fitness studio with three pages: Home, Classes and Contact. Add a class booking form and make it mobile-friendly. We need it ASAP. We will provide the logo, but the website content is not decided yet.';
+const API=import.meta.env.VITE_API_URL||'';
 
-function App() {
-  const [request, setRequest] = useState('');
-  const [result, setResult] = useState<Result | null>(null);
-  const [brief, setBrief] = useState('');
-  const [tab, setTab] = useState('all');
-  const [error, setError] = useState('');
-  const [done, setDone] = useState<number[]>([]);
-  const [tasksDone, setTasksDone] = useState<number[]>([]);
-
-  async function run() {
-    setError('');
-    try {
-      const response = await fetch(API + '/api/analyze', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ request })
-      });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.detail || 'Analysis failed');
-      setResult(data); setBrief(data.draft_brief); setDone([]); setTasksDone([]);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not reach API.');
-    }
-  }
-  async function copy(value: string) {
-    try { await navigator.clipboard.writeText(value); }
-    catch { setError('Clipboard unavailable; select and copy manually.'); }
-  }
-  function download() {
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([brief], { type: 'text/markdown' }));
-    a.download = 'briefready-project-brief.md'; a.click(); URL.revokeObjectURL(a.href);
-  }
-
-  const shown = result ? result.items.filter(item => tab === 'all' || item.status === tab) : [];
-  const checklist = result?.deliverables_checklist || [];
-  const priorityQuestions = result?.prioritized_questions || (result?.questions || []).map(question => ({ question, priority: 'medium', reason: 'Clarification' }));
-
-  return <>
-    <header><a className="brand"><span><Layers3 /></span>briefready</a><small><ShieldCheck size={14} /> Not saved by this demo</small></header>
-    <main>
-      <section className="hero">
-        <label><Sparkles size={14} /> PROJECT CLARITY WORKSPACE</label>
-        <h1>Good projects start<br /><em>with clear briefs.</em></h1>
-        <p>Turn rough client requests into evidence-backed briefs, practical checklists, and the right questions to ask before kickoff.</p>
-      </section>
-      <section className="card">
-        <div className="head"><div><small>STEP 01</small><h2>Start with the request</h2><p>Paste the client's message exactly as you received it.</p></div><button onClick={() => setRequest(sample)}>Use sample <ArrowRight size={14} /></button></div>
-        <textarea value={request} onChange={e => setRequest(e.target.value)} placeholder="Paste the project request here..." maxLength={12000} />
-        <div className="foot"><span>{request.length.toLocaleString()} / 12,000 characters</span><button className="primary" disabled={request.trim().length < 12} onClick={run}>Analyze request <ArrowRight size={15} /></button></div>
-        {error && <p className="error">{error}</p>}
-      </section>
-      {result && <section className="results">
-        <div className="head"><div><small>STEP 02</small><h2>Request analysis</h2><p>Every finding is linked to source wording or marked missing.</p></div><strong className="score">{result.evidence_coverage ?? result.completeness_score}%<small>evidence coverage</small></strong></div>
-        <div className="stats">
-          <div><CheckCircle2 /><b>{result.confirmed.length}</b><span>Confirmed</span></div>
-          <div><AlertCircle /><b>{result.unclear.length}</b><span>Unclear</span></div>
-          <div><Clipboard /><b>{result.missing.length}</b><span>Missing</span></div>
-        </div>
-        <div className="note"><ShieldCheck /><span>{result.method} {result.ai_provider ? ' · AI: ' + result.ai_provider : ''}{result.ai_status ? ' · ' + result.ai_status : ''}</span></div>
-        {(result.scope_risks?.length || 0) > 0 && <div className="note"><AlertCircle /><span>High-priority scope risks: {result.scope_risks?.join(', ')}</span></div>}
-        <div className="grid">
-          <article className="card"><h3>Findings</h3>
-            <div className="tabs">{['all', 'confirmed', 'unclear', 'missing'].map(t => <button className={tab === t ? 'active' : ''} onClick={() => setTab(t)}>{t}</button>)}</div>
-            {shown.map((item, i) => <div className="finding" key={i}><span className={'status ' + item.status}>{item.status}</span><small>{item.category}</small><p>{item.detail}</p>{item.evidence ? <><blockquote>“{item.evidence}”</blockquote><small>Source span: {item.evidence_start ?? '—'}–{item.evidence_end ?? '—'} · {item.finding_id || 'Evidence linked'}</small></> : <small>No supporting phrase in request</small>}<p className="reason">{item.reason}</p></div>)}
-          </article>
-          <article className="card"><h3>Original request</h3><p className="source">{result.original_request}</p><div className="note"><ShieldCheck /><span>Original wording is preserved for comparison.</span></div></article>
-        </div>
-        <section className="card brief">
-          <div className="head"><div><small>STEP 03</small><h2>Deliverables checklist</h2><p>Only source-backed confirmed requirements become checklist items.</p></div><strong>{tasksDone.length}/{checklist.length} done</strong></div>
-          {checklist.map((task, i) => <label className="question" key={i}><input type="checkbox" checked={tasksDone.includes(i)} onChange={e => setTasksDone(old => e.target.checked ? [...old, i] : old.filter(n => n !== i))} /><span>{task.task}{task.source && <small>Evidence: “{task.source}”</small>}{task.status === 'to_confirm' && <small>To be confirmed with client</small>}</span></label>)}
-        </section>
-        <section className="card brief">
-          <div className="head"><div><small>STEP 04</small><h2>Build your project brief</h2><p>Edit the draft before sharing it.</p></div><div><button onClick={() => copy(brief)}><Clipboard size={14} /> Copy</button> <button className="primary" onClick={download}><FileText size={14} /> Export .md</button></div></div>
-          <div className="grid">
-            <textarea value={brief} onChange={e => setBrief(e.target.value)} />
-            <div><h3>Prioritized client questions</h3><p>Resolve high-priority decisions before estimating or starting.</p>
-              {priorityQuestions.map((item, i) => <label className="question" key={i}><input type="checkbox" checked={done.includes(i)} onChange={e => setDone(old => e.target.checked ? [...old, i] : old.filter(n => n !== i))} /><span><b>{item.priority.toUpperCase()}</b> · {item.question}<small>{item.reason}</small></span></label>)}
-              <button onClick={() => copy(priorityQuestions.map((item, i) => (i + 1) + '. [' + item.priority.toUpperCase() + '] ' + item.question).join('\n'))}>Copy questions</button>
-            </div>
-          </div>
-        </section>
-      </section>}
-      <section className="how"><small>THE WORKFLOW</small><h2>Clarity before commitment.</h2><div className="grid"><div><b>01</b><h3>Extract what is said</h3><p>Explicit features, platforms, dates, and constraints stay linked to source wording.</p></div><div><b>02</b><h3>Spot what is unclear</h3><p>Vague terms become decisions, not silent assumptions.</p></div><div><b>03</b><h3>Ask before you build</h3><p>Missing details become prioritized questions and an editable brief.</p></div></div></section>
-      <footer>briefready · Evidence-first project planning · Human review required</footer>
-    </main>
-  </>;
+function App(){
+ const [request,setRequest]=useState(''); const [result,setResult]=useState<Result|null>(null);
+ const [brief,setBrief]=useState(''); const [tab,setTab]=useState('all'); const [error,setError]=useState('');
+ const [approved,setApproved]=useState(''); const [change,setChange]=useState(''); const [comparison,setComparison]=useState<Compare|null>(null);
+ const [loading,setLoading]=useState(false); const [completed,setCompleted]=useState<number[]>([]);
+ async function analyze(){
+  setError('');setLoading(true);
+  try{const response=await fetch(API+'/api/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({request})});const data=await response.json();if(!response.ok)throw new Error(data.detail||'Analysis failed');setResult(data);setBrief(data.draft_brief);setCompleted([]);setApproved(data.draft_brief);setComparison(null);}
+  catch(e){setError(e instanceof Error?e.message:'Could not reach API.');}finally{setLoading(false);}
+ }
+ async function compare(){
+  setError('');setLoading(true);
+  try{const response=await fetch(API+'/api/compare-scope',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({approved_brief:approved,new_request:change})});const data=await response.json();if(!response.ok)throw new Error(data.detail||'Scope comparison failed');setComparison(data);}
+  catch(e){setError(e instanceof Error?e.message:'Could not compare scope.');}finally{setLoading(false);}
+ }
+ async function copy(value:string){try{await navigator.clipboard.writeText(value);}catch{setError('Clipboard unavailable; select and copy manually.');}}
+ function download(){const a=document.createElement('a');const url=URL.createObjectURL(new Blob([brief],{type:'text/markdown'}));a.href=url;a.download='briefready-project-brief.md';a.click();URL.revokeObjectURL(url);}
+ const shown=result?result.items.filter(x=>tab==='all'||x.status===tab):[];
+ return <>
+ <header><a className="brand"><span><Layers3/></span>briefready</a><small><ShieldCheck size={14}/> Local session · not saved</small></header>
+ <main>
+  <section className="hero"><label><Sparkles size={14}/> PROJECT CLARITY WORKSPACE</label><h1>Good projects start<br/><em>with clear briefs.</em></h1><p>Turn messy client requests into traceable requirements, scope risks, project plans and change reviews.</p></section>
+  <section className="card"><div className="head"><div><small>STEP 01</small><h2>Start with the request</h2><p>Paste the client's message exactly as received.</p></div><button onClick={()=>setRequest(sample)}>Use sample <ArrowRight size={14}/></button></div>
+   <textarea value={request} onChange={e=>setRequest(e.target.value)} placeholder="Paste the project request here..." maxLength={12000}/><div className="foot"><span>{request.length.toLocaleString()} / 12,000 characters</span><button className="primary" disabled={request.trim().length<12||loading} onClick={analyze}>{loading?'Analyzing...':'Analyze request'} <ArrowRight size={15}/></button></div>{error&&<p className="error">{error}</p>}
+  </section>
+  {result&&<>
+   <section className="results">
+    <div className="head"><div><small>STEP 02</small><h2>Evidence and scope analysis</h2><p>Confirmed facts remain source-backed. Unknowns stay unresolved.</p></div><strong className="score">{result.evidence_coverage}%<small>evidence coverage</small></strong></div>
+    <div className="stats"><div><CheckCircle2/><b>{result.confirmed.length}</b><span>Confirmed</span></div><div><AlertTriangle/><b>{result.unclear.length}</b><span>Unclear</span></div><div><Clipboard/><b>{result.missing.length}</b><span>Missing</span></div></div>
+    <div className="note"><ShieldCheck/><span>{result.method} {result.ai_provider?' · AI: '+result.ai_provider:''} {result.ai_status||''}</span></div>
+    <div className="risk-summary"><b>Scope risk: {result.scope_risks.level.toUpperCase()}</b><span>Risk points: {result.scope_risks.score}</span></div>
+    {result.scope_risks.items.map((risk,i)=><div className="risk" key={i}><span className={'status '+risk.severity}>{risk.severity}</span><b>{risk.risk}</b><p>{risk.impact}</p><small>Action: {risk.recommendation}</small>{risk.source&&<blockquote>“{risk.source}”</blockquote>}</div>)}
+    {result.contradictions.length>0&&<div className="card conflict"><h3><AlertTriangle size={16}/> Potential contradictions</h3>{result.contradictions.map((x,i)=><p key={i}><b>{x.category}:</b> {x.detail}<small>Ask: {x.reason}</small></p>)}</div>}
+    <div className="grid">
+     <article className="card"><h3>Findings</h3><div className="tabs">{['all','confirmed','unclear','missing'].map(t=><button className={tab===t?'active':''} onClick={()=>setTab(t)}>{t}</button>)}</div>
+      {shown.map((item,i)=><div className="finding" key={item.finding_id||i}><span className={'status '+item.status}>{item.status}</span><small>{item.category}</small><p>{item.detail}</p>{item.evidence?<><blockquote>“{item.evidence}”</blockquote><small>Source span: {item.evidence_start??'—'}–{item.evidence_end??'—'} · {item.finding_id}</small></>:<small>No supporting phrase in request</small>}<p className="reason">{item.reason}</p></div>)}
+     </article>
+     <article className="card"><h3>Original request</h3><p className="source">{result.original_request}</p><div className="note"><ShieldCheck/><span>Original wording is preserved for evidence comparison.</span></div></article>
+    </div>
+   </section>
+   <section className="card brief"><div className="head"><div><small>STEP 03</small><h2>Project blueprint</h2><p>Source-backed work plus unresolved decisions.</p></div><strong>{completed.length}/{result.project_blueprint.tasks.length} done</strong></div>
+    {result.project_blueprint.tasks.map((task,i)=><label className="question" key={task.finding_id}><input type="checkbox" checked={completed.includes(i)} onChange={e=>setCompleted(old=>e.target.checked?[...old,i]:old.filter(n=>n!==i))}/><span>{task.task}<small>{task.status.toUpperCase()} · {task.source?'Evidence: “'+task.source+'”':'To be confirmed'}</small>{task.acceptance_criteria.map((x,j)=><small key={j}>Acceptance: {x}</small>)}</span></label>)}
+    <h3>Milestones</h3>{result.project_blueprint.milestones.map((m,i)=><div className="milestone" key={m.name}><b>{i+1}. {m.name}</b><p>{m.exit_criteria}</p></div>)}
+    <h3>Unresolved decisions</h3>{result.project_blueprint.unresolved_decisions.map((d,i)=><div className="question" key={i}><span><b>TO BE CONFIRMED · {d.decision}</b><small>{d.question}</small></span></div>)}
+   </section>
+   <section className="card brief"><div className="head"><div><small>STEP 04</small><h2>Editable project brief</h2><p>Review, edit, copy or export before sharing.</p></div><div><button onClick={()=>copy(brief)}><Clipboard size={14}/> Copy</button> <button className="primary" onClick={download}><FileText size={14}/> Export .md</button></div></div>
+    <div className="grid"><textarea value={brief} onChange={e=>setBrief(e.target.value)}/><div><h3>Prioritized client questions</h3>{result.prioritized_questions.map((q,i)=><div className="question" key={i}><span><b>{q.priority.toUpperCase()}</b> · {q.question}<small>{q.reason}</small></span></div>)}<button onClick={()=>copy(result.prioritized_questions.map((q,i)=>(i+1)+'. ['+q.priority.toUpperCase()+'] '+q.question).join('\n'))}>Copy questions</button></div></div>
+   </section>
+   <section className="card brief"><div><small>STEP 05</small><h2>Scope change radar</h2><p>Compare a later client message with the approved brief before accepting new work.</p></div>
+    <label className="field-label">Approved baseline brief</label><textarea value={approved} onChange={e=>setApproved(e.target.value)} placeholder="Paste or edit the approved scope baseline..."/>
+    <label className="field-label">New client request / change</label><textarea value={change} onChange={e=>setChange(e.target.value)} placeholder="Paste the new request or change..."/>
+    <button className="primary" disabled={approved.trim().length<12||change.trim().length<12||loading} onClick={compare}>{loading?'Comparing...':'Compare against approved scope'}</button>
+    {comparison&&<div className="comparison"><div className="risk-summary"><b>Change risk: {comparison.change_risk.toUpperCase()}</b></div><h3>Newly detected items ({comparison.added.length})</h3>{comparison.added.map((x,i)=><p key={i}>+ {x.requirement}<small>Evidence: “{x.evidence}”</small></p>)}<h3>Retained items ({comparison.retained.length})</h3>{comparison.retained.map((x,i)=><p key={i}>✓ {x.requirement}</p>)}<h3>Not repeated in new message ({comparison.not_repeated_in_new_request.length})</h3>{comparison.not_repeated_in_new_request.map((x,i)=><p key={i}>? {x.requirement}</p>)}<div className="note">{comparison.recommendation} {comparison.notice}</div></div>}
+   </section>
+  </>}
+  <section className="how"><small>THE WORKFLOW</small><h2>Clarity before commitment.</h2><div className="grid"><div><b>01</b><h3>Extract what is said</h3><p>Each finding is linked to exact source wording.</p></div><div><b>02</b><h3>Find risk and conflict</h3><p>Vague terms, missing decisions and contradictions become visible.</p></div><div><b>03</b><h3>Protect approved scope</h3><p>Build a project blueprint and compare later changes.</p></div></div></section>
+  <footer>briefready · Evidence-first project planning · Human review required</footer>
+ </main></>;
 }
-createRoot(document.getElementById('root')!).render(<React.StrictMode><App /></React.StrictMode>);
+createRoot(document.getElementById('root')!).render(<React.StrictMode><App/></React.StrictMode>);
