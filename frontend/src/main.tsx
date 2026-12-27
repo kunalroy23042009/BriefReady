@@ -211,7 +211,7 @@ function AuthGate(){
    if(!isSupabaseConfigured)throw new Error('Authentication is not configured. Check the frontend Supabase environment variables.');
    if(mode==='signup'){
     const passwordIssue=validateNewPassword(password);if(passwordIssue)throw new Error(passwordIssue);
-    const {data,error}=await supabase.auth.signUp({email:email.trim(),password,options:{data:{full_name:email.trim().split('@')[0]},emailRedirectTo:AUTH_REDIRECT_URL}});
+    const {data,error}=await supabase.auth.signUp({email:email.trim().toLowerCase(),password,options:{data:{full_name:email.trim().split('@')[0]},emailRedirectTo:AUTH_REDIRECT_URL}});
     if(error)throw error;
     if(data.session){setNotice('Your account is ready. Welcome to BriefReady.');}
     else{setNotice('Account created. Check your inbox and confirm your email before signing in.');setMode('signin');}
@@ -222,7 +222,7 @@ function AuthGate(){
     setNotice('Password updated successfully. You can continue to your workspace.');
     setMode('signin');setPassword('');
    }else{
-    const {data,error}=await supabase.auth.signInWithPassword({email:email.trim(),password});
+    const {data,error}=await supabase.auth.signInWithPassword({email:email.trim().toLowerCase(),password});
     if(error)throw new Error(authErrorMessage(error.message));
     if(!data.session)throw new Error('Sign-in did not return a session. Confirm your email and try again.');
     setSession(data.session);
@@ -252,7 +252,7 @@ function AuthGate(){
   setBusy(true);setMessage('');setNotice('');
   try{
    if(!email.trim())throw new Error('Enter your email address first.');
-   const {error}=await supabase.auth.resend({type:'signup',email:email.trim(),options:{emailRedirectTo:AUTH_REDIRECT_URL}});
+   const {error}=await supabase.auth.resend({type:'signup',email:email.trim().toLowerCase(),options:{emailRedirectTo:AUTH_REDIRECT_URL}});
    if(error)throw error;
    setNotice('A fresh confirmation email has been sent.');
   }catch(err){setMessage(err instanceof Error?err.message:'Could not resend confirmation email.');}
@@ -287,8 +287,8 @@ function AuthGate(){
     <form onSubmit={submit}>
      {mode!=='recovery'&&<><label className="field-label" htmlFor="auth-email">Email address</label>
      <input id="auth-email" type="email" required autoComplete="email" placeholder="you@company.com" value={email} onChange={e=>setEmail(e.target.value)}/></>}
-     {(mode==='signin'||mode==='signup')&&<><div className="password-label"><label className="field-label" htmlFor="auth-password">Password</label>{mode==='signin'&&<button type="button" className="text-action" onClick={()=>{setMode('reset');setMessage('');setNotice('');}}>Forgot password?</button>}</div><div className="password-wrap"><input id="auth-password" type={showPassword?'text':'password'} required minLength={8} autoComplete={mode==='signin'?'current-password':'new-password'} placeholder="At least 8 characters" value={password} onChange={e=>setPassword(e.target.value)}/><button type="button" className="password-toggle" aria-label={showPassword?'Hide password':'Show password'} onClick={()=>setShowPassword(v=>!v)}>{showPassword?'Hide':'Show'}</button></div></>}
-     {mode==='recovery'&&<><label className="field-label" htmlFor="new-password">New password</label><input id="new-password" type="password" required minLength={8} autoComplete="new-password" placeholder="At least 8 characters" value={password} onChange={e=>setPassword(e.target.value)}/></>}
+     {(mode==='signin'||mode==='signup')&&<><div className="password-label"><label className="field-label" htmlFor="auth-password">Password</label>{mode==='signin'&&<button type="button" className="text-action" onClick={()=>{setMode('reset');setMessage('');setNotice('');}}>Forgot password?</button>}</div><div className="password-wrap"><input id="auth-password" type={showPassword?'text':'password'} required minLength={mode==="signup"?12:8} autoComplete={mode==='signin'?'current-password':'new-password'} placeholder="At least 8 characters" value={password} onChange={e=>setPassword(e.target.value)}/><button type="button" className="password-toggle" aria-label={showPassword?'Hide password':'Show password'} onClick={()=>setShowPassword(v=>!v)}>{showPassword?'Hide':'Show'}</button></div></>}
+     {mode==='recovery'&&<><label className="field-label" htmlFor="new-password">New password</label><input id="new-password" type="password" required minLength={12} autoComplete="new-password" placeholder="At least 8 characters" value={password} onChange={e=>setPassword(e.target.value)}/></>}
      {mode!=='reset'&&<button className="primary auth-submit" disabled={busy}>{busy?'Please wait…':mode==='signin'?'Sign in to BriefReady':mode==='signup'?'Create my account':'Save new password'}<ArrowRight size={16}/></button>}
     </form>
     {mode==='reset'&&<button className="primary auth-submit" type="button" disabled={busy} onClick={sendReset}>{busy?'Sending…':'Email me a password reset link'}<ArrowRight size={16}/></button>}
