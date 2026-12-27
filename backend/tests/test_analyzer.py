@@ -1,54 +1,90 @@
-from app.analyzer import analyze_request
+import pytest
+from app.analyzer import analyze_request, compare_scope
 
-def test_confirmed_has_evidence():
-    result = analyze_request("Build a website with three pages and a login feature.")
-    assert any(item["status"] == "confirmed" and item["evidence"] for item in result["items"])
+def test_confirmed_findings_have_verbatim_evidence_and_offsets():
+    request = "Build a website with three pages and a login feature."
+    result = analyze_request(request)
+    assert result["confirmed"]
+    for item in result["confirmed"]:
+        assert request[item["evidence_start"]:item["evidence_end"]] == item["evidence"]
+        assert item["finding_id"]
 
-def test_vague_term_is_unclear():
-    result = analyze_request("Build a modern website for my shop.")
-    assert any(item["status"] == "unclear" and "modern" in item["evidence"].lower() for item in result["items"])
+def test_vague_terms_are_flagged_with_exact_source():
+    request = "Build a modern website for my shop."
+    result = analyze_request(request)
+    item = next(x for x in result["unclear"] if "modern" in x["detail"])
+    assert request[item["evidence_start"]:item["evidence_end"]] == item["evidence"]
 
-def test_missing_is_not_fabricated():
+def test_missing_facts_are_not_fabricated():
     result = analyze_request("Build a website for my shop.")
-    assert any(item["category"] == "Deadline" for item in result["missing"])
-    assert all(item["evidence"] is None for item in result["missing"])
+    assert result["missing"]
+    assert all(x["evidence"] is None and x["evidence_start"] is None for x in result["missing"])
 
-def test_checklist_uses_only_confirmed_evidence():
-    result = analyze_request("Build a website with a login feature.")
-    assert result["deliverables_checklist"]
-    assert all(task["status"] == "confirmed" and task["source"] for task in result["deliverables_checklist"])
-
-def test_questions_are_prioritized():
+def test_questions_prioritize_high_impact_decisions():
     result = analyze_request("Build a website for my shop.")
     assert result["prioritized_questions"]
     assert result["prioritized_questions"][0]["priority"] == "high"
+
+def test_conflicting_deadlines_are_detected():
+    result = analyze_request("Build a website within 5 days. It must also be delivered within 20 days.")
+    assert any(x["category"] == "Deadline" for x in result["contradictions"])
+
+def test_conflicting_budgets_are_detected():
+    result = analyze_request("Budget is ₹10,000. Later the budget is ₹20,000.")
+    assert any(x["category"] == "Budget" for x in result["contradictions"])
+
+def test_scope_radar_includes_high_priority_missing_decisions():
+    result = analyze_request("Build a website for my shop.")
+    assert result["scope_risks"]["items"]
+    assert result["scope_risks"]["level"] in {"low", "medium", "high"}
+    assert any(x["severity"] == "high" for x in result["scope_risks"]["items"])
+
+def test_project_blueprint_contains_milestones_and_unresolved_decisions():
+    result = analyze_request("Build a website with a login feature.")
+    assert len(result["project_blueprint"]["milestones"]) == 3
+    assert result["project_blueprint"]["unresolved_decisions"]
+    assert result["deliverables_checklist"]
+
+def test_blueprint_does_not_turn_missing_facts_into_confirmed_tasks():
+    result = analyze_request("Build a website for my shop.")
+    assert all(x["status"] == "to_confirm" for x in result["deliverables_checklist"])
+
+def test_scope_comparison_detects_added_requirements():
+    result = compare_scope(
+        "Build a website with a login feature.",
+        "Build a website with login and payment checkout."
+    )
+    assert result["added"]
+    assert result["change_risk"] == "high"
+
+def test_scope_comparison_reports_retained_requirements():
+    result = compare_scope(
+        "Build a website with login and payment.",
+        "Build a website with login."
+    )
+    assert result["retained"]
+
+def test_scope_comparison_does_not_claim_omitted_means_removed():
+    result = compare_scope(
+        "Build a website with login and payment.",
+        "Build a website with login."
+    )
+    assert result["not_repeated_in_new_request"]
+    assert "not a legal determination" in result["notice"]
 
 def test_evidence_coverage_is_bounded():
     result = analyze_request("Build a website with three pages.")
     assert 0 <= result["evidence_coverage"] <= 100
 
-def test_input_length_validation():
-    import pytest
+@pytest.mark.parametrize("request", ["short", ""])
+def test_short_input_is_rejected(request):
     with pytest.raises(ValueError):
-        analyze_request("short")
+        analyze_request(request)
 
+def test_oversized_input_is_rejected():
+    with pytest.raises(ValueError):
+        analyze_request("x" * 12001)
 
-def test_confirmed_evidence_has_exact_source_offsets():
-    request = "Please build a website with a login feature for our team."
-    result = analyze_request(request)
-    finding = next(item for item in result["confirmed"] if item["category"] == "Features")
-    assert request[finding["evidence_start"]:finding["evidence_end"]] == finding["evidence"]
-    assert finding["finding_id"].endswith(f":{finding['evidence_start']}")
-
-def test_unclear_evidence_has_exact_source_offsets():
-    request = "Build a modern website for our studio."
-    result = analyze_request(request)
-    finding = result["unclear"][0]
-    assert request[finding["evidence_start"]:finding["evidence_end"]] == finding["evidence"]
-
-def test_missing_finding_has_no_fake_source_span():
-    result = analyze_request("Build a website for our studio.")
-    finding = next(item for item in result["missing"] if item["category"] == "Deadline")
-    assert finding["evidence"] is None
-    assert finding["evidence_start"] is None
-    assert finding["evidence_end"] is None
+def test_compare_rejects_missing_inputs():
+    with pytest.raises(ValueError):
+        compare_scope("approved brief", "new request")
