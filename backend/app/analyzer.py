@@ -37,7 +37,7 @@ MISSING_CHECKS = [
     ("Acceptance criteria", r"\b(?:done when|definition of done|acceptance criteria|success criteria|must pass)\b", "What measurable conditions must be met for acceptance?", "high"),
     ("Deadline", PATTERNS["Timeline"], "What is the target delivery date and review schedule?", "high"),
     ("Content ownership", r"\b(?:provide|supply|write|create)\b.{0,60}\b(?:content|copy|text|images?|photos?)\b", "Who supplies and approves final text, images and brand assets?", "medium"),
-    ("Responsibilities and approvals", r"\\b(?:we|client|customer|team|developer|designer|you)\\s+(?:will|shall|must|should|is responsible for|are responsible for|provide|supply|write|create|approve|maintain|own)\\b", "Who is responsible for each deliverable, review, approval and ongoing maintenance?", "medium"),
+    ("Responsibilities and approvals", r"\b(?:we|client|customer|team|developer|designer|you)\s+(?:will|shall|must|should|is responsible for|are responsible for|provide|supply|write|create|approve|maintain|own)\b", "Who is responsible for each deliverable, review, approval and ongoing maintenance?", "medium"),
     ("Budget", PATTERNS["Budget"], "What is the approved budget or budget range?", "medium"),
     ("Feedback and revisions", r"\b(?:revision|feedback rounds?|review rounds?)\b", "How many review and revision rounds are included?", "medium"),
     ("Deployment and handover", r"\b(?:deploy|deployment|hosting|domain|handover|launch)\b", "Who owns hosting, deployment, domain, maintenance and handover?", "medium"),
