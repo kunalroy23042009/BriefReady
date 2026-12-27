@@ -13,6 +13,7 @@ type Result = { original_request:string; items:Finding[]; confirmed:Finding[]; u
 type Compare = { added:{requirement:string;evidence:string}[]; retained:{requirement:string;evidence:string}[]; not_repeated_in_new_request:{requirement:string;evidence:string}[]; change_risk:string; recommendation:string; notice:string };
 const sample='Build a modern website for our fitness studio with three pages: Home, Classes and Contact. Add a class booking form and make it mobile-friendly. We need it ASAP. We will provide the logo, but the website content is not decided yet.';
 const API=import.meta.env.VITE_API_URL||'';
+const GOOGLE_OAUTH_ENABLED=import.meta.env.VITE_GOOGLE_OAUTH_ENABLED==='true';
 
 function AppContent({ user, accessToken }: { user: User; accessToken: string }){
  const [request,setRequest]=useState(''); const [result,setResult]=useState<Result|null>(null);
@@ -21,13 +22,13 @@ function AppContent({ user, accessToken }: { user: User; accessToken: string }){
  const [loading,setLoading]=useState(false); const [completed,setCompleted]=useState<number[]>([]);
  const [answers,setAnswers]=useState<Record<number,string>>({});
  const [versions,setVersions]=useState<{label:string;brief:string;time:string}[]>([]);
- const [projectId,setProjectId]=useState<string|null>(null); const [briefId,setBriefId]=useState<string|null>(null); const [approvalId,setApprovalId]=useState<string|null>(null); const [versionNumber,setVersionNumber]=useState(1); const [questionIds,setQuestionIds]=useState<string[]>([]); const [taskIds,setTaskIds]=useState<string[]>([]);
+ const [projectId,setProjectId]=useState<string|null>(null); const [workspaceName,setWorkspaceName]=useState('My BriefReady Workspace'); const [briefId,setBriefId]=useState<string|null>(null); const [approvalId,setApprovalId]=useState<string|null>(null); const [versionNumber,setVersionNumber]=useState(1); const [questionIds,setQuestionIds]=useState<string[]>([]); const [taskIds,setTaskIds]=useState<string[]>([]);
  useEffect(() => {
   let active=true;
   async function restoreWorkspace(){
-   const {data:project,error:projectError}=await supabase.from('projects').select('id').order('created_at',{ascending:true}).limit(1).maybeSingle();
+   const {data:project,error:projectError}=await supabase.from('projects').select('id,name').order('created_at',{ascending:true}).limit(1).maybeSingle();
    if(!active||projectError||!project?.id) return;
-   const id=project.id; setProjectId(id);
+   const id=project.id; setProjectId(id); setWorkspaceName(project.name||'My BriefReady Workspace');
    const [analysisResult,briefResult,requestResult,taskResult,questionResult,answerResult,comparisonResult]=await Promise.all([
     supabase.from('analyses').select('result').eq('project_id',id).order('created_at',{ascending:false}).limit(1).maybeSingle(),
     supabase.from('briefs').select('id,content,current_version').eq('project_id',id).order('updated_at',{ascending:false}).limit(1).maybeSingle(),
@@ -119,7 +120,7 @@ function AppContent({ user, accessToken }: { user: User; accessToken: string }){
  function download(){const a=document.createElement('a');const url=URL.createObjectURL(new Blob([brief],{type:'text/markdown'}));a.href=url;a.download='briefready-project-brief.md';a.click();URL.revokeObjectURL(url);}
  const shown=result?result.items.filter(x=>tab==='all'||x.status===tab):[];
  return <>
- <header><a className="brand"><span><Layers3/></span>briefready</a><small><ShieldCheck size={14}/> Signed in · cloud workspace</small></header>
+ <header><a className="brand"><span><Layers3/></span>briefready</a><small><ShieldCheck size={14}/> {workspaceName} · cloud workspace</small></header>
  <main>
   <section className="hero"><label><Sparkles size={14}/> PROJECT CLARITY WORKSPACE</label><h1>Good projects start<br/><em>with clear briefs.</em></h1><p>Turn messy client requests into traceable requirements, scope risks, project plans and change reviews.</p></section>
   <section className="card"><div className="head"><div><small>STEP 01</small><h2>Start with the request</h2><p>Paste the client's message exactly as received.</p></div><button onClick={()=>setRequest(sample)}>Use sample <ArrowRight size={14}/></button></div>
@@ -164,7 +165,7 @@ function AuthGate(){
  const [sessionLoading,setSessionLoading]=useState(true);
  const [email,setEmail]=useState('');
  const [password,setPassword]=useState('');
- const [mode,setMode]=useState<'signin'|'signup'|'reset'>('signin');
+ const [mode,setMode]=useState<'signin'|'signup'|'reset'|'recovery'>('signin');
  const [busy,setBusy]=useState(false);
  const [message,setMessage]=useState('');
  const [notice,setNotice]=useState('');
@@ -175,7 +176,7 @@ function AuthGate(){
   const {data:{subscription}}=supabase.auth.onAuthStateChange((event,next)=>{
    if(!alive)return;
    setSession(next);
-   if(event==='PASSWORD_RECOVERY'){setMode('reset');setNotice('Choose a new password for your account.');}
+   if(event==='PASSWORD_RECOVERY'){setMode('recovery');setNotice('Choose a new password for your account.');}
    if(event==='SIGNED_IN'){setMessage('');setNotice('You are securely signed in.');}
   });
   supabase.auth.getSession().then(({data,error})=>{
@@ -266,22 +267,22 @@ function AuthGate(){
    </div>
    <section className="auth-card">
     <div className="auth-card-top"><span className="eyebrow">{mode==='signup'?'START SOMETHING GREAT':mode==='reset'?'ACCOUNT RECOVERY':'YOUR WORKSPACE AWAITS'}</span><span className="secure-label"><ShieldCheck size={13}/> Secure access</span></div>
-    <h2>{mode==='signin'?'Welcome back.':mode==='signup'?'Create your space.':'Reset your password.'}</h2>
-    <p className="auth-intro">{mode==='signin'?'Pick up where your best thinking left off.':mode==='signup'?'A calmer, clearer way to take every project forward.':'We’ll send a secure link to your inbox.'}</p>
+    <h2>{mode==='signin'?'Welcome back.':mode==='signup'?'Create your space.':mode==='recovery'?'Choose a new password.':'Reset your password.'}</h2>
+    <p className="auth-intro">{mode==='signin'?'Pick up where your best thinking left off.':mode==='signup'?'A calmer, clearer way to take every project forward.':mode==='recovery'?'Set a new password to secure your account.':'We’ll send a secure link to your inbox.'}</p>
     {mode!=='reset'&&<button type="button" className="oauth-button" onClick={signInWithGoogle} disabled={busy}><span className="google-mark">G</span><span>Continue with Google</span><ArrowRight size={15}/></button>}
     {mode!=='reset'&&<div className="auth-divider"><span>OR USE YOUR EMAIL</span></div>}
     <form onSubmit={submit}>
      <label className="field-label" htmlFor="auth-email">Email address</label>
      <input id="auth-email" type="email" required autoComplete="email" placeholder="you@company.com" value={email} onChange={e=>setEmail(e.target.value)}/>
-     {mode!=='reset'&&<><div className="password-label"><label className="field-label" htmlFor="auth-password">Password</label>{mode==='signin'&&<button type="button" className="text-action" onClick={()=>{setMode('reset');setMessage('');setNotice('');}}>Forgot password?</button>}</div><div className="password-wrap"><input id="auth-password" type={showPassword?'text':'password'} required minLength={8} autoComplete={mode==='signin'?'current-password':'new-password'} placeholder="At least 8 characters" value={password} onChange={e=>setPassword(e.target.value)}/><button type="button" className="password-toggle" aria-label={showPassword?'Hide password':'Show password'} onClick={()=>setShowPassword(v=>!v)}>{showPassword?'Hide':'Show'}</button></div></>}
-     {mode==='reset'&&<><label className="field-label" htmlFor="new-password">New password</label><input id="new-password" type="password" required minLength={8} autoComplete="new-password" placeholder="At least 8 characters" value={password} onChange={e=>setPassword(e.target.value)}/></>}
+     {(mode==='signin'||mode==='signup')&&<><div className="password-label"><label className="field-label" htmlFor="auth-password">Password</label>{mode==='signin'&&<button type="button" className="text-action" onClick={()=>{setMode('reset');setMessage('');setNotice('');}}>Forgot password?</button>}</div><div className="password-wrap"><input id="auth-password" type={showPassword?'text':'password'} required minLength={8} autoComplete={mode==='signin'?'current-password':'new-password'} placeholder="At least 8 characters" value={password} onChange={e=>setPassword(e.target.value)}/><button type="button" className="password-toggle" aria-label={showPassword?'Hide password':'Show password'} onClick={()=>setShowPassword(v=>!v)}>{showPassword?'Hide':'Show'}</button></div></>}
+     {mode==='recovery'&&<><label className="field-label" htmlFor="new-password">New password</label><input id="new-password" type="password" required minLength={8} autoComplete="new-password" placeholder="At least 8 characters" value={password} onChange={e=>setPassword(e.target.value)}/></>}
      <button className="primary auth-submit" disabled={busy}>{busy?'Please wait…':mode==='signin'?'Sign in to BriefReady':mode==='signup'?'Create my account':'Save new password'}<ArrowRight size={16}/></button>
     </form>
-    {mode==='reset'&&<button className="secondary-action" type="button" disabled={busy} onClick={sendReset}>Email me a password reset link</button>}
+    {mode==='reset'&&<button className="primary auth-submit" type="button" disabled={busy} onClick={sendReset}>{busy?'Sending…':'Email me a password reset link'}<ArrowRight size={16}/></button>}
     {message&&<div className="auth-alert" role="alert">{message}</div>}
     {notice&&<div className="auth-success" role="status">{notice}</div>}
     {mode==='signin'&&<button className="secondary-action" type="button" disabled={busy} onClick={resendConfirmation}>Resend confirmation email</button>}
-    <div className="auth-switch">{mode==='signin'?"New to BriefReady?":"Already have an account?"}<button type="button" onClick={()=>{setMode(mode==='signin'?'signup':'signin');setMessage('');setNotice('');setPassword('');}}>{mode==='signin'?'Create an account':'Sign in'}</button></div>
+    <div className="auth-switch">{mode==='signin'?"New to BriefReady?":mode==='signup'?"Already have an account?":"Back to sign in?"}<button type="button" onClick={()=>{setMode(mode==='signin'?'signup':'signin');setMessage('');setNotice('');setPassword('');}}>{mode==='signin'?'Create an account':'Sign in'}</button></div>
     <div className="auth-foot"><ShieldCheck size={14}/> Protected by Supabase authentication and row-level security.</div>
    </section>
   </section>
