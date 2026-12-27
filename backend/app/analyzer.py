@@ -13,23 +13,23 @@ VAGUE = {
     "etc": "List the remaining items explicitly.",
 }
 PATTERNS = {
-    "Pages and screens": r"\\b(?:\\d+|one|two|three|four|five)\\s+(?:pages?|screens?)\\b",
-    "Timeline": r"\\b(?:by|before|on)\\s+\\w+(?:\\s+\\w+){0,2}\\b|\\bwithin\\s+\\d+\\s+(?:days?|weeks?|months?)\\b",
-    "Features": r"\\b(?:login|sign\\s?up|authentication|payment|checkout|search|booking|dashboard|contact form|blog|admin panel|notifications|upload|chat|integration|API)\\b",
-    "Platform": r"\\b(?:website|web app|mobile app|iOS|Android|desktop app|e-commerce|landing page)\\b",
-    "Content and assets": r"\\b(?:content|copy|text|images?|photos?|logo|branding|product descriptions?)\\b",
-    "Technology": r"\\b(?:React|Next\\.js|Vue|Angular|Python|FastAPI|Django|Node(?:\\.js)?|Express|WordPress|Shopify|Webflow)\\b",
-    "Budget": r"(?:\\bbudget\\b|\\$\\s?\\d[\\d,]*|\\bINR\\s?\\d[\\d,]*|₹\\s?\\d[\\d,]*)",
+    "Pages and screens": r"\b(?:\d+|one|two|three|four|five)\s+(?:pages?|screens?)\b",
+    "Timeline": r"\b(?:by|before|on)\s+\w+(?:\s+\w+){0,2}\b|\bwithin\s+\d+\s+(?:days?|weeks?|months?)\b",
+    "Features": r"\b(?:login|sign\s?up|authentication|payment|checkout|search|booking|dashboard|contact form|blog|admin panel|notifications|upload|chat|integration|API)\b",
+    "Platform": r"\b(?:website|web app|mobile app|iOS|Android|desktop app|e-commerce|landing page)\b",
+    "Content and assets": r"\b(?:content|copy|text|images?|photos?|logo|branding|product descriptions?)\b",
+    "Technology": r"\b(?:React|Next\.js|Vue|Angular|Python|FastAPI|Django|Node(?:\.js)?|Express|WordPress|Shopify|Webflow)\b",
+    "Budget": r"(?:\bbudget\b|\$\s?\d[\d,]*|\bINR\s?\d[\d,]*|₹\s?\d[\d,]*)",
 }
 
 MISSING_CHECKS = [
-    ("Scope and page list", r"\\b\\d+\\s+(?:pages?|screens?)\\b|\\b(?:home|about|contact|pricing|services)\\s+page\\b", "Which exact pages or screens are included?", "high"),
-    ("Acceptance criteria", r"\\b(?:done when|definition of done|acceptance criteria|success criteria)\\b", "What must be true for the work to be accepted?", "high"),
+    ("Scope and page list", r"\b\d+\s+(?:pages?|screens?)\b|\b(?:home|about|contact|pricing|services)\s+page\b", "Which exact pages or screens are included?", "high"),
+    ("Acceptance criteria", r"\b(?:done when|definition of done|acceptance criteria|success criteria)\b", "What must be true for the work to be accepted?", "high"),
     ("Deadline", PATTERNS["Timeline"], "What is the target delivery date and review schedule?", "high"),
-    ("Content ownership", r"\\b(?:provide|supply|write|create)\\b.{0,45}\\b(?:content|copy|text|images?|photos?)\\b", "Who will provide final text and images?", "medium"),
+    ("Content ownership", r"\b(?:provide|supply|write|create)\b.{0,45}\b(?:content|copy|text|images?|photos?)\b", "Who will provide final text and images?", "medium"),
     ("Budget", PATTERNS["Budget"], "Is there an agreed budget or range?", "medium"),
-    ("Feedback and revisions", r"\\b(?:revision|feedback rounds?|review rounds?)\\b", "How many feedback or revision rounds are included?", "medium"),
-    ("Deployment and handover", r"\\b(?:deploy|deployment|hosting|domain|handover|launch)\\b", "Who owns hosting, deployment, and handover?", "medium"),
+    ("Feedback and revisions", r"\b(?:revision|feedback rounds?|review rounds?)\b", "How many feedback or revision rounds are included?", "medium"),
+    ("Deployment and handover", r"\b(?:deploy|deployment|hosting|domain|handover|launch)\b", "Who owns hosting, deployment, and handover?", "medium"),
 ]
 
 def _unique(items):
@@ -49,7 +49,7 @@ def analyze_request(request: str) -> dict:
     if len(original) > 12000:
         raise ValueError("Please keep the request under 12,000 characters.")
 
-    sentences = [s.strip() for s in re.split(r"(?<=[.!?])\\s+|\\n+", original) if s.strip()]
+    sentences = [s.strip() for s in re.split(r"(?<=[.!?])\s+|\n+", original) if s.strip()]
     confirmed, unclear, missing = [], [], []
 
     for category, pattern in PATTERNS.items():
@@ -65,7 +65,7 @@ def analyze_request(request: str) -> dict:
 
     for sentence in sentences:
         for term, advice in VAGUE.items():
-            if re.search(r"\\b" + re.escape(term) + r"\\b", sentence, re.I):
+            if re.search(r"\b" + re.escape(term) + r"\b", sentence, re.I):
                 unclear.append({
                     "category": "Vague wording", "status": "unclear",
                     "detail": f"The wording '{term}' is not objectively testable.",
@@ -143,7 +143,7 @@ def analyze_request(request: str) -> dict:
         "questions": questions,
         "prioritized_questions": prioritized_questions,
         "deliverables_checklist": deliverables_checklist,
-        "draft_brief": "\\n".join(brief_lines),
+        "draft_brief": "\n".join(brief_lines),
         "completeness_score": evidence_coverage,
         "evidence_coverage": evidence_coverage,
         "scope_risks": high_risks,
