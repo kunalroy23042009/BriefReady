@@ -141,13 +141,16 @@ def analyze_request(request: str) -> dict:
     if len(original)<12: raise ValueError("Please enter at least 12 characters.")
     if len(original)>12000: raise ValueError("Please keep the request under 12,000 characters.")
     sentences=_sentences(original); confirmed=[]; unclear=[]; missing=[]
+    seen_confirmed=set()
     for category,pattern in PATTERNS.items():
         for sentence in sentences:
-            match=re.search(pattern,sentence,re.I)
-            if match:
+            for match in re.finditer(pattern,sentence,re.I):
+                marker=(category,match.group(0).casefold())
+                if marker in seen_confirmed:
+                    continue
+                seen_confirmed.add(marker)
                 confirmed.append(_finding(original,category,"confirmed",sentence,match.group(0),
                                           "Explicit wording found in the supplied request."))
-                break
     for sentence in sentences:
         for term,advice in VAGUE.items():
             match=re.search(r"\b"+re.escape(term)+r"\b",sentence,re.I)
