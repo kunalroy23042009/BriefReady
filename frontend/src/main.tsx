@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { AlertTriangle, ArrowRight, CheckCircle2, Clipboard, FileText, Layers3, ShieldCheck, Sparkles } from 'lucide-react';
 import './style.css';
+import { supabase, isSupabaseConfigured } from './lib/supabase';
+import type { User } from '@supabase/supabase-js';
 
 type Finding = { category:string; status:string; detail:string; evidence:string|null; reason:string; priority?:string; finding_id?:string; evidence_start?:number|null; evidence_end?:number|null };
 type Question = { question:string; priority:string; reason:string; source?:string|null };
@@ -12,28 +14,48 @@ type Compare = { added:{requirement:string;evidence:string}[]; retained:{require
 const sample='Build a modern website for our fitness studio with three pages: Home, Classes and Contact. Add a class booking form and make it mobile-friendly. We need it ASAP. We will provide the logo, but the website content is not decided yet.';
 const API=import.meta.env.VITE_API_URL||'';
 
-function App(){
+function AppContent({ user }: { user: User }){
  const [request,setRequest]=useState(''); const [result,setResult]=useState<Result|null>(null);
  const [brief,setBrief]=useState(''); const [tab,setTab]=useState('all'); const [error,setError]=useState('');
  const [approved,setApproved]=useState(''); const [approvedAt,setApprovedAt]=useState(''); const [change,setChange]=useState(''); const [comparison,setComparison]=useState<Compare|null>(null);
  const [loading,setLoading]=useState(false); const [completed,setCompleted]=useState<number[]>([]);
  const [answers,setAnswers]=useState<Record<number,string>>({});
  const [versions,setVersions]=useState<{label:string;brief:string;time:string}[]>([]);
+ const [projectId,setProjectId]=useState<string|null>(null);
+ useState(() => { supabase.from('projects').select('id').order('created_at',{ascending:true}).limit(1).maybeSingle().then(({data,error})=>{ if(!error&&data?.id) setProjectId(data.id); }); return null; });
  async function analyze(){
   setError('');setLoading(true);
-  try{const response=await fetch(API+'/api/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({request})});const data=await response.json();if(!response.ok)throw new Error(data.detail||'Analysis failed');if(!data.project_blueprint||!data.scope_risks||!Array.isArray(data.scope_risks.items)||!Array.isArray(data.contradictions))throw new Error('The backend is still updating to the latest BriefReady version. Please retry shortly.');setResult(data);setBrief(data.draft_brief);setCompleted([]);setAnswers({});setVersions([]);setApproved('');setApprovedAt('');setComparison(null);}
+  try{const response=await fetch(API+'/api/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({request})});const data=await response.json();if(!response.ok)throw new Error(data.detail||'Analysis failed');if(!data.project_blueprint||!data.scope_risks||!Array.isArray(data.scope_risks.items)||!Array.isArray(data.contradictions))throw new Error('The backend is still updating to the latest BriefReady version. Please retry shortly.');let activeProjectId=projectId;
+   if(!activeProjectId){
+    const {data:project,error:projectError}=await supabase.from('projects').insert({owner_id:user.id,name:'My BriefReady Workspace',description:'Personal workspace for client requests, evidence-backed briefs and scope reviews.'}).select('id').single();
+    if(projectError) throw projectError;
+    activeProjectId=project.id; setProjectId(project.id);
+   }
+   const {data:requestRow,error:requestError}=await supabase.from('client_requests').insert({project_id:activeProjectId,created_by:user.id,title:'Client request',source_text:request,source_type:'pasted_text'}).select('id').single();
+   if(requestError) throw requestError;
+   const {error:analysisError}=await supabase.from('analyses').insert({project_id:activeProjectId,request_id:requestRow.id,created_by:user.id,analyzer_version:'1.1.0',result:data});
+   if(analysisError) throw analysisError;
+   const {error:briefError}=await supabase.from('briefs').insert({project_id:activeProjectId,request_id:requestRow.id,created_by:user.id,title:'Project brief',content:data.draft_brief,status:'draft'});
+   if(briefError) throw briefError;
+   setResult(data);setBrief(data.draft_brief);setCompleted([]);setAnswers({});setVersions([]);setApproved('');setApprovedAt('');setComparison(null);}
   catch(e){setError(e instanceof Error?e.message:'Could not reach API.');}finally{setLoading(false);}
  }
  async function compare(){
   setError('');setLoading(true);
-  try{const response=await fetch(API+'/api/compare-scope',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({approved_brief:approved,new_request:change})});const data=await response.json();if(!response.ok)throw new Error(data.detail||'Scope comparison failed');setComparison(data);}
+  try{const response=await fetch(API+'/api/compare-scope',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({approved_brief:approved,new_request:change})});const data=await response.json();if(!response.ok)throw new Error(data.detail||'Scope comparison failed');if(projectId){
+    const {data:requestRow,error:requestError}=await supabase.from('client_requests').insert({project_id:projectId,created_by:user.id,title:'Scope change request',source_text:change,source_type:'pasted_text'}).select('id').single();
+    if(requestError) throw requestError;
+    const {error:saveError}=await supabase.from('scope_comparisons').insert({project_id:projectId,new_request_id:requestRow.id,created_by:user.id,result:data});
+    if(saveError) throw saveError;
+   }
+   setComparison(data);}
   catch(e){setError(e instanceof Error?e.message:'Could not compare scope.');}finally{setLoading(false);}
  }
  async function copy(value:string){try{await navigator.clipboard.writeText(value);}catch{setError('Clipboard unavailable; select and copy manually.');}}
  function download(){const a=document.createElement('a');const url=URL.createObjectURL(new Blob([brief],{type:'text/markdown'}));a.href=url;a.download='briefready-project-brief.md';a.click();URL.revokeObjectURL(url);}
  const shown=result?result.items.filter(x=>tab==='all'||x.status===tab):[];
  return <>
- <header><a className="brand"><span><Layers3/></span>briefready</a><small><ShieldCheck size={14}/> Local session · not saved</small></header>
+ <header><a className="brand"><span><Layers3/></span>briefready</a><small><ShieldCheck size={14}/> Signed in · cloud workspace</small></header>
  <main>
   <section className="hero"><label><Sparkles size={14}/> PROJECT CLARITY WORKSPACE</label><h1>Good projects start<br/><em>with clear briefs.</em></h1><p>Turn messy client requests into traceable requirements, scope risks, project plans and change reviews.</p></section>
   <section className="card"><div className="head"><div><small>STEP 01</small><h2>Start with the request</h2><p>Paste the client's message exactly as received.</p></div><button onClick={()=>setRequest(sample)}>Use sample <ArrowRight size={14}/></button></div>
@@ -73,4 +95,37 @@ function App(){
   <footer>briefready · Evidence-first project planning · Human review required</footer>
  </main></>;
 }
-createRoot(document.getElementById('root')!).render(<React.StrictMode><App/></React.StrictMode>);
+function AuthGate(){
+ const [session,setSession]=useState<any>(null);
+ const [email,setEmail]=useState('');
+ const [password,setPassword]=useState('');
+ const [mode,setMode]=useState<'signin'|'signup'>('signin');
+ const [busy,setBusy]=useState(false);
+ const [message,setMessage]=useState('');
+ React.useEffect(()=>{
+  if(!supabase) return;
+  supabase.auth.getSession().then(({data})=>setSession(data.session));
+  const {data:{subscription}}=supabase.auth.onAuthStateChange((_event,next)=>setSession(next));
+  return ()=>subscription.unsubscribe();
+ },[]);
+ async function submit(e:React.FormEvent){
+  e.preventDefault(); setBusy(true); setMessage('');
+  try{
+   if(!isSupabaseConfigured) throw new Error('Supabase environment is not configured. Add VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY to the frontend deployment.');
+   if(mode==='signup'){
+    const {data,error}=await supabase.auth.signUp({email,password,options:{data:{full_name:email.split('@')[0]}}});
+    if(error) throw error;
+    if(!data.session) setMessage('Account created. Check your email to confirm your address, then sign in.');
+   }else{
+    const {error}=await supabase.auth.signInWithPassword({email,password});
+    if(error) throw error;
+   }
+  }catch(err){setMessage(err instanceof Error?err.message:'Authentication failed.');}
+  finally{setBusy(false);}
+ }
+ if(!isSupabaseConfigured) return <main className="auth-shell"><section className="card"><h1>Connect BriefReady</h1><p>Set the Supabase URL and publishable key in the frontend environment to enable secure accounts and cloud saving.</p></section></main>;
+ if(!session) return <main className="auth-shell"><section className="card auth-card"><a className="brand"><span><Layers3/></span>briefready</a><h1>{mode==='signin'?'Welcome back':'Create your account'}</h1><p>Sign in to securely save client requests, briefs and project history.</p><form onSubmit={submit}><label className="field-label">Email</label><input type="email" required autoComplete="email" value={email} onChange={e=>setEmail(e.target.value)}/><label className="field-label">Password</label><input type="password" required minLength={8} autoComplete={mode==='signin'?'current-password':'new-password'} value={password} onChange={e=>setPassword(e.target.value)}/><button className="primary" disabled={busy}>{busy?'Please wait…':mode==='signin'?'Sign in':'Create account'}</button></form>{message&&<p className="error">{message}</p>}<p><button onClick={()=>{setMode(mode==='signin'?'signup':'signin');setMessage('');}}>{mode==='signin'?'Create a new account':'Already have an account? Sign in'}</button></p><small>Protected by Supabase Auth and database row-level security.</small></section></main>;
+ return <><div className="account-bar"><span>{session.user.email}</span><button onClick={()=>supabase.auth.signOut()}>Sign out</button></div><AppContent user={session.user}/></>;
+}
+
+createRoot(document.getElementById('root')!).render(<React.StrictMode><AuthGate/></React.StrictMode>);
