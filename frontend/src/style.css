@@ -9,3 +9,4 @@
 .field-label{display:block;font-size:11px;font-weight:700;color:#656d7f;margin:14px 0 0}
 .comparison{margin-top:16px;border-top:1px solid #eff0f5;padding-top:12px}.comparison h3{margin:15px 0 7px}.comparison p{font-size:11px;line-height:1.5}
 .answer-input{width:100%;min-height:62px;margin-top:8px;padding:9px;border:1px solid #e7e9f0;border-radius:7px;font:11px 'DM Sans';resize:vertical}.version-history{margin-top:22px;padding-top:14px;border-top:1px solid #eff0f5}.version-history .question{align-items:center;justify-content:space-between}
+.approval-bar{display:flex;flex-direction:column;gap:4px;padding:12px 14px;margin:12px 0;background:#f5f5ff;border:1px solid #e4e4fa;border-radius:8px;font-size:11px}.approval-bar span{color:#858c9b}
