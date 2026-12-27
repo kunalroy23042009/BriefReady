@@ -14,6 +14,9 @@ type Compare = { added:{requirement:string;evidence:string}[]; retained:{require
 const sample='Build a modern website for our fitness studio with three pages: Home, Classes and Contact. Add a class booking form and make it mobile-friendly. We need it ASAP. We will provide the logo, but the website content is not decided yet.';
 const API=import.meta.env.VITE_API_URL||'';
 const GOOGLE_OAUTH_ENABLED=import.meta.env.VITE_GOOGLE_OAUTH_ENABLED==='true';
+const AUTH_REDIRECT_URL=window.location.origin;
+function validateNewPassword(value:string){if(value.length<12)return 'Use at least 12 characters for a stronger password.';if(!/[a-z]/.test(value)||!/[A-Z]/.test(value)||!/[0-9]/.test(value))return 'Include an uppercase letter, a lowercase letter and a number.';return '';}
+function authErrorMessage(value:string){const messages:Record<string,string>={'invalid_credentials':'Email or password is incorrect.','email_not_confirmed':'Please confirm your email address before signing in.','user_already_exists':'An account already exists for this email. Try signing in.','weak_password':'Choose a stronger password with at least 12 characters.'};return messages[value]||value.replace(/[_-]/g,' ');}
 
 function AppContent({ user, accessToken }: { user: User; accessToken: string }){
  const [request,setRequest]=useState(''); const [result,setResult]=useState<Result|null>(null);
@@ -170,14 +173,18 @@ function AuthGate(){
  const [message,setMessage]=useState('');
  const [notice,setNotice]=useState('');
  const [showPassword,setShowPassword]=useState(false);
+ const [authEvent,setAuthEvent]=useState('');
 
  useEffect(()=>{
   let alive=true;
   const {data:{subscription}}=supabase.auth.onAuthStateChange((event,next)=>{
    if(!alive)return;
    setSession(next);
-   if(event==='PASSWORD_RECOVERY'){setMode('recovery');setNotice('Choose a new password for your account.');}
+   if(event==='PASSWORD_RECOVERY'){setMode('recovery');setPassword('');setNotice('Choose a new password for your account.');}
    if(event==='SIGNED_IN'){setMessage('');setNotice('You are securely signed in.');}
+   if(event==='TOKEN_REFRESHED'){setAuthEvent('Your secure session was refreshed.');}
+   if(event==='SIGNED_OUT'){setAuthEvent('');}
+   if(event==='USER_UPDATED'){setNotice('Your account details were updated.');}
   });
   supabase.auth.getSession().then(({data,error})=>{
    if(!alive)return;
@@ -190,8 +197,11 @@ function AuthGate(){
    setSessionLoading(false);
   });
   const params=new URLSearchParams(window.location.hash.replace(/^#/,''));
-  const authError=params.get('error_description')||params.get('error');
-  if(authError){let readable=authError;try{readable=decodeURIComponent(authError.replace(/\+/g,' '));}catch{}setMessage(readable);window.history.replaceState({},document.title,window.location.pathname+window.location.search);}
+  const queryParams=new URLSearchParams(window.location.search);
+  const rawError=params.get('error_description')||params.get('error')||queryParams.get('error_description')||queryParams.get('error');
+  if(rawError){setMessage(authErrorMessage(rawError));}
+  if(params.get('type')==='recovery'){setMode('recovery');setNotice('Choose a new password for your account.');}
+  // Keep the PKCE `code` query parameter until supabase-js exchanges it.
   return ()=>{alive=false;subscription.unsubscribe();};
  },[]);
 
@@ -200,18 +210,20 @@ function AuthGate(){
   try{
    if(!isSupabaseConfigured)throw new Error('Authentication is not configured. Check the frontend Supabase environment variables.');
    if(mode==='signup'){
-    const {data,error}=await supabase.auth.signUp({email:email.trim(),password,options:{data:{full_name:email.trim().split('@')[0]},emailRedirectTo:window.location.origin}});
+    const passwordIssue=validateNewPassword(password);if(passwordIssue)throw new Error(passwordIssue);
+    const {data,error}=await supabase.auth.signUp({email:email.trim(),password,options:{data:{full_name:email.trim().split('@')[0]},emailRedirectTo:AUTH_REDIRECT_URL}});
     if(error)throw error;
     if(data.session){setNotice('Your account is ready. Welcome to BriefReady.');}
     else{setNotice('Account created. Check your inbox and confirm your email before signing in.');setMode('signin');}
    }else if(mode==='recovery'){
+    const passwordIssue=validateNewPassword(password);if(passwordIssue)throw new Error(passwordIssue);
     const {error}=await supabase.auth.updateUser({password});
     if(error)throw error;
     setNotice('Password updated successfully. You can continue to your workspace.');
     setMode('signin');setPassword('');
    }else{
     const {data,error}=await supabase.auth.signInWithPassword({email:email.trim(),password});
-    if(error)throw error;
+    if(error)throw new Error(authErrorMessage(error.message));
     if(!data.session)throw new Error('Sign-in did not return a session. Confirm your email and try again.');
     setSession(data.session);
    }
@@ -222,7 +234,7 @@ function AuthGate(){
   setBusy(true);setMessage('');setNotice('');
   try{
    if(!isSupabaseConfigured)throw new Error('Authentication is not configured.');
-   const {error}=await supabase.auth.signInWithOAuth({provider:'google',options:{redirectTo:window.location.origin,queryParams:{access_type:'offline',prompt:'select_account'}}});
+   const {error}=await supabase.auth.signInWithOAuth({provider:'google',options:{redirectTo:AUTH_REDIRECT_URL,queryParams:{access_type:'offline',prompt:'select_account'}}});
    if(error)throw error;
   }catch(err){setMessage(err instanceof Error?err.message:'Google sign-in failed.');setBusy(false);}
  }
@@ -230,7 +242,7 @@ function AuthGate(){
   setBusy(true);setMessage('');setNotice('');
   try{
    if(!email.trim())throw new Error('Enter your email address first.');
-   const {error}=await supabase.auth.resetPasswordForEmail(email.trim(),{redirectTo:window.location.origin});
+   const {error}=await supabase.auth.resetPasswordForEmail(email.trim(),{redirectTo:AUTH_REDIRECT_URL});
    if(error)throw error;
    setNotice('Password reset link sent. Check your email inbox.');
   }catch(err){setMessage(err instanceof Error?err.message:'Could not send reset email.');}
@@ -240,7 +252,7 @@ function AuthGate(){
   setBusy(true);setMessage('');setNotice('');
   try{
    if(!email.trim())throw new Error('Enter your email address first.');
-   const {error}=await supabase.auth.resend({type:'signup',email:email.trim(),options:{emailRedirectTo:window.location.origin}});
+   const {error}=await supabase.auth.resend({type:'signup',email:email.trim(),options:{emailRedirectTo:AUTH_REDIRECT_URL}});
    if(error)throw error;
    setNotice('A fresh confirmation email has been sent.');
   }catch(err){setMessage(err instanceof Error?err.message:'Could not resend confirmation email.');}
@@ -281,6 +293,7 @@ function AuthGate(){
     </form>
     {mode==='reset'&&<button className="primary auth-submit" type="button" disabled={busy} onClick={sendReset}>{busy?'Sending…':'Email me a password reset link'}<ArrowRight size={16}/></button>}
     {message&&<div className="auth-alert" role="alert">{message}</div>}
+    {authEvent&&<div className="auth-foot" role="status"><ShieldCheck size={12}/>{authEvent}</div>}
     {notice&&<div className="auth-success" role="status">{notice}</div>}
     {mode==='signin'&&<button className="secondary-action" type="button" disabled={busy} onClick={resendConfirmation}>Resend confirmation email</button>}
     <div className="auth-switch">{mode==='signin'?"New to BriefReady?":mode==='signup'?"Already have an account?":"Back to sign in?"}<button type="button" onClick={()=>{setMode(mode==='signin'?'signup':'signin');setMessage('');setNotice('');setPassword('');}}>{mode==='signin'?'Create an account':'Sign in'}</button></div>
