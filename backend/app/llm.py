@@ -4,7 +4,7 @@ import re
 from typing import Any
 
 import httpx
-from .analyzer import _evidence_metadata
+from .analyzer import _evidence_metadata, _risk_radar
 
 SYSTEM_PROMPT = """You analyze a client's project request for a project-briefing tool.
 Identify only ambiguity, vague language, conflicting details, and useful clarification questions.
@@ -117,6 +117,8 @@ async def enrich_analysis(request: str, result: dict[str, Any]) -> dict[str, Any
                 merged.append(question.strip()[:300])
         result["questions"] = merged[:12]
 
+    # Rebuild the radar after accepted AI ambiguity hints are appended.
+    result["scope_risks"] = _risk_radar(result.get("confirmed", []), result.get("unclear", []), result.get("missing", []), result.get("contradictions", []))
     result["ai_provider"] = provider
     result["ai_status"] = "AI ambiguity review completed; evidence quotes checked against source text"
     result["method"] = "Rule-based extraction plus AI ambiguity review. Confirmed facts come only from deterministic source-matched rules."
