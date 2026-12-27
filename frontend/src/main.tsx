@@ -34,6 +34,7 @@ function AppContent({ user, accessToken }: { user: User; accessToken: string }){
     supabase.from('client_requests').select('source_text').eq('project_id',id).order('created_at',{ascending:false}).limit(1).maybeSingle(),
     supabase.from('project_tasks').select('id,position,status').eq('project_id',id).order('position'),
     supabase.from('clarification_questions').select('id').eq('project_id',id).order('created_at'),
+    supabase.from('clarification_answers').select('question_id,answer').eq('project_id',id).order('created_at'),
     supabase.from('scope_comparisons').select('result').eq('project_id',id).order('created_at',{ascending:false}).limit(1).maybeSingle()
    ]);
    if(!active) return;
