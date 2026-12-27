@@ -21,7 +21,7 @@ function App(){
  const [versions,setVersions]=useState<{label:string;brief:string;time:string}[]>([]);
  async function analyze(){
   setError('');setLoading(true);
-  try{const response=await fetch(API+'/api/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({request})});const data=await response.json();if(!response.ok)throw new Error(data.detail||'Analysis failed');setResult(data);setBrief(data.draft_brief);setCompleted([]);setApproved('');setApprovedAt('');setComparison(null);}
+  try{const response=await fetch(API+'/api/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({request})});const data=await response.json();if(!response.ok)throw new Error(data.detail||'Analysis failed');setResult(data);setBrief(data.draft_brief);setCompleted([]);setAnswers({});setVersions([]);setApproved('');setApprovedAt('');setComparison(null);}
   catch(e){setError(e instanceof Error?e.message:'Could not reach API.');}finally{setLoading(false);}
  }
  async function compare(){
