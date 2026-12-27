@@ -55,14 +55,14 @@ class ComparePayload(BaseModel):
     new_request: str = Field(min_length=12, max_length=12000)
 
 @app.post("/api/compare-scope")
-def compare( payload: ComparePayload):
+def compare(payload: ComparePayload, user: dict = Depends(require_user)):
     try:
         return compare_scope(payload.approved_brief, payload.new_request)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc))
 
 @app.post("/api/analyze")
-async def analyze(payload: Payload):
+async def analyze(payload: Payload, user: dict = Depends(require_user)):
     try:
         result = analyze_request(payload.request)
         return await enrich_analysis(payload.request, result)
