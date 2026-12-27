@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { ArrowRight, CheckCircle2, AlertCircle, Clipboard, FileText, Layers3, Sparkles, ShieldCheck } from 'lucide-react';
 import './style.css';
 
-type Item = { category: string; status: string; detail: string; evidence: string | null; reason: string; priority?: string };
+type Item = { category: string; status: string; detail: string; evidence: string | null; reason: string; priority?: string; finding_id?: string; evidence_start?: number | null; evidence_end?: number | null };
 type ChecklistItem = { task: string; source: string | null; status: string; completed: boolean };
 type PriorityQuestion = { question: string; priority: string; reason: string };
 type Result = {
@@ -77,7 +77,7 @@ function App() {
         <div className="grid">
           <article className="card"><h3>Findings</h3>
             <div className="tabs">{['all', 'confirmed', 'unclear', 'missing'].map(t => <button className={tab === t ? 'active' : ''} onClick={() => setTab(t)}>{t}</button>)}</div>
-            {shown.map((item, i) => <div className="finding" key={i}><span className={'status ' + item.status}>{item.status}</span><small>{item.category}</small><p>{item.detail}</p>{item.evidence ? <blockquote>“{item.evidence}”</blockquote> : <small>No supporting phrase in request</small>}<p className="reason">{item.reason}</p></div>)}
+            {shown.map((item, i) => <div className="finding" key={i}><span className={'status ' + item.status}>{item.status}</span><small>{item.category}</small><p>{item.detail}</p>{item.evidence ? <><blockquote>“{item.evidence}”</blockquote><small>Source span: {item.evidence_start ?? '—'}–{item.evidence_end ?? '—'} · {item.finding_id || 'Evidence linked'}</small></> : <small>No supporting phrase in request</small>}<p className="reason">{item.reason}</p></div>)}
           </article>
           <article className="card"><h3>Original request</h3><p className="source">{result.original_request}</p><div className="note"><ShieldCheck /><span>Original wording is preserved for comparison.</span></div></article>
         </div>
