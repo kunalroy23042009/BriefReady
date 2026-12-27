@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { AlertTriangle, ArrowRight, CheckCircle2, Clipboard, FileText, Layers3, ShieldCheck, Sparkles } from 'lucide-react';
 import './style.css';
@@ -22,7 +22,7 @@ function AppContent({ user }: { user: User }){
  const [answers,setAnswers]=useState<Record<number,string>>({});
  const [versions,setVersions]=useState<{label:string;brief:string;time:string}[]>([]);
  const [projectId,setProjectId]=useState<string|null>(null);
- useState(() => { supabase.from('projects').select('id').order('created_at',{ascending:true}).limit(1).maybeSingle().then(({data,error})=>{ if(!error&&data?.id) setProjectId(data.id); }); return null; });
+ useEffect(() => { let active=true; supabase.from('projects').select('id').order('created_at',{ascending:true}).limit(1).maybeSingle().then(({data,error})=>{ if(active&&!error&&data?.id) setProjectId(data.id); }); return ()=>{active=false;}; }, [user.id]);
  async function analyze(){
   setError('');setLoading(true);
   try{const response=await fetch(API+'/api/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({request})});const data=await response.json();if(!response.ok)throw new Error(data.detail||'Analysis failed');if(!data.project_blueprint||!data.scope_risks||!Array.isArray(data.scope_risks.items)||!Array.isArray(data.contradictions))throw new Error('The backend is still updating to the latest BriefReady version. Please retry shortly.');let activeProjectId=projectId;
