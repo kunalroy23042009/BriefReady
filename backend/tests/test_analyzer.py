@@ -76,10 +76,10 @@ def test_evidence_coverage_is_bounded():
     result = analyze_request("Build a website with three pages.")
     assert 0 <= result["evidence_coverage"] <= 100
 
-@pytest.mark.parametrize("request", ["short", ""])
-def test_short_input_is_rejected(request):
+@pytest.mark.parametrize("sample_text", ["short", ""])
+def test_short_input_is_rejected(sample_text):
     with pytest.raises(ValueError):
-        analyze_request(request)
+        analyze_request(sample_text)
 
 def test_oversized_input_is_rejected():
     with pytest.raises(ValueError):
