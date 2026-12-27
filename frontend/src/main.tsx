@@ -177,7 +177,7 @@ function AuthGate(){
   try{
    if(!isSupabaseConfigured) throw new Error('Supabase environment is not configured. Add VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY to the frontend deployment.');
    if(mode==='signup'){
-    const {data,error}=await supabase.auth.signUp({email,password,options:{data:{full_name:email.split('@')[0]}}});
+    const {data,error}=await supabase.auth.signUp({email,password,options:{data:{full_name:email.split('@')[0]},emailRedirectTo:window.location.origin}});
     if(error) throw error;
     if(!data.session) setMessage('Account created. Check your email to confirm your address, then sign in.');
    }else{
