@@ -35,7 +35,7 @@ function AppContent({ user, accessToken }: { user: User; accessToken: string }){
    const [analysisResult,briefResult,requestResult,comparisonResult]=await Promise.all([
     supabase.from('analyses').select('result').eq('project_id',id).order('created_at',{ascending:false}).limit(1).maybeSingle(),
     supabase.from('briefs').select('id,content,current_version').eq('project_id',id).order('updated_at',{ascending:false}).limit(1).maybeSingle(),
-    supabase.from('client_requests').select('source_text').eq('project_id',id).order('created_at',{ascending:false}).limit(1).maybeSingle(),
+    supabase.from('client_requests').select('source_text').eq('project_id',id).eq('title','Client request').order('created_at',{ascending:false}).limit(1).maybeSingle(),
     supabase.from('scope_comparisons').select('result').eq('project_id',id).order('created_at',{ascending:false}).limit(1).maybeSingle()
    ]);
    if(!active) return;
@@ -68,7 +68,7 @@ function AppContent({ user, accessToken }: { user: User; accessToken: string }){
  }, [user.id]);
  async function analyze(){
   setError('');setLoading(true);
-  try{const response=await fetch(API+'/api/analyze',{method:'POST',headers:{'Content-Type':'application/json','Authorization':`Bearer ${accessToken}`},body:JSON.stringify({request})});const data=await response.json();if(!response.ok)throw new Error(data.detail||'Analysis failed');if(!data.project_blueprint||!data.scope_risks||!Array.isArray(data.scope_risks.items)||!Array.isArray(data.contradictions))throw new Error('The backend is still updating to the latest BriefReady version. Please retry shortly.');let activeProjectId=projectId;
+  try{const response=await fetch(API+'/api/analyze',{method:'POST',headers:{'Content-Type':'application/json','Authorization':`Bearer ${accessToken}`},body:JSON.stringify({request})});const data=await response.json();if(!response.ok)throw new Error(typeof data.detail==='string'?data.detail:'Analysis failed');if(!data.project_blueprint||!data.scope_risks||!Array.isArray(data.scope_risks.items)||!Array.isArray(data.contradictions))throw new Error('The backend is still updating to the latest BriefReady version. Please retry shortly.');let activeProjectId=projectId;
    if(!activeProjectId){
     const {data:project,error:projectError}=await supabase.from('projects').insert({owner_id:user.id,name:'My BriefReady Workspace',description:'Personal workspace for client requests, evidence-backed briefs and scope reviews.'}).select('id').single();
     if(projectError) throw projectError;
@@ -88,18 +88,18 @@ function AppContent({ user, accessToken }: { user: User; accessToken: string }){
    const taskRows=(data.project_blueprint.tasks||[]).map((task:any,index:number)=>({project_id:activeProjectId,brief_id:briefRow.id,title:task.task,status:'todo',source_evidence:task.source||null,acceptance_criteria:task.acceptance_criteria||[],position:index,created_by:user.id}));
    if(taskRows.length){const {data:storedTasks,error:taskError}=await supabase.from('project_tasks').insert(taskRows).select('id,position');if(taskError) throw taskError;setTaskIds((storedTasks||[]).sort((a:any,b:any)=>a.position-b.position).map((x:any)=>x.id));}else setTaskIds([]);
    setResult(data);setBrief(data.draft_brief);setCompleted([]);setAnswers({});setVersions([]);setApproved('');setApprovedAt('');setComparison(null);}
-  catch(e){setError(e instanceof Error?e.message:'Could not reach API.');}finally{setLoading(false);}
+  catch(e){setError((e as {message?:string})?.message||'Could not reach API.');}finally{setLoading(false);}
  }
  async function compare(){
   setError('');setLoading(true);
-  try{const response=await fetch(API+'/api/compare-scope',{method:'POST',headers:{'Content-Type':'application/json','Authorization':`Bearer ${accessToken}`},body:JSON.stringify({approved_brief:approved,new_request:change})});const data=await response.json();if(!response.ok)throw new Error(data.detail||'Scope comparison failed');if(projectId){
+  try{const response=await fetch(API+'/api/compare-scope',{method:'POST',headers:{'Content-Type':'application/json','Authorization':`Bearer ${accessToken}`},body:JSON.stringify({approved_brief:approved,new_request:change})});const data=await response.json();if(!response.ok)throw new Error(typeof data.detail==='string'?data.detail:'Scope comparison failed. Check the text length.');if(projectId){
     const {data:requestRow,error:requestError}=await supabase.from('client_requests').insert({project_id:projectId,created_by:user.id,title:'Scope change request',source_text:change,source_type:'pasted_text'}).select('id').single();
     if(requestError) throw requestError;
     const {error:saveError}=await supabase.from('scope_comparisons').insert({project_id:projectId,approval_id:approvalId,new_request_id:requestRow.id,created_by:user.id,result:data});
     if(saveError) throw saveError;
    }
    setComparison(data);}
-  catch(e){setError(e instanceof Error?e.message:'Could not compare scope.');}finally{setLoading(false);}
+  catch(e){setError((e as {message?:string})?.message||'Could not compare scope.');}finally{setLoading(false);}
  }
  async function saveVersion(){
   const next=versionNumber+1;
