@@ -18,3 +18,22 @@ def test_conflicting_deadlines():
 def test_compare_only_reports_new_feature():
     c = compare_scope("Build a website with login.", "Build a website with login and payment.")
     assert [x["evidence"] for x in c["added"]] == ["payment"]
+def test_findings_keep_exact_source_spans():
+    source = "Build a modern website and make it mobile-friendly."
+    result = analyze_request(source)
+    for finding in result["confirmed"] + result["unclear"]:
+        quote = finding["evidence"]
+        assert quote
+        assert source[finding["evidence_start"]:finding["evidence_end"]] == quote
+
+def test_missing_decisions_are_not_presented_as_confirmed():
+    result = analyze_request("Build a modern website for our clothing brand ASAP.")
+    confirmed_text = " ".join(x["detail"].lower() for x in result["confirmed"])
+    assert "payment" not in confirmed_text
+    assert "admin dashboard" not in confirmed_text
+    assert any(x["category"] == "Budget" and x["status"] == "missing" for x in result["missing"])
+
+def test_questions_have_supported_priority_levels():
+    result = analyze_request("Build a modern website for our studio ASAP.")
+    assert result["prioritized_questions"]
+    assert {q["priority"] for q in result["prioritized_questions"]} <= {"high", "medium", "low"}
