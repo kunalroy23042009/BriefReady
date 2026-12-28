@@ -48,6 +48,9 @@ Missing answers can turn into rework, missed deadlines and difficult client conv
 | Request analysis | Break a pasted request into structured findings. |
 | Evidence-linked findings | Separate **Confirmed**, **Unclear** and **Missing** information and retain source wording for findings. |
 | Ambiguity review | Highlight vague language such as “modern”, “simple”, “ASAP” and “user-friendly”. |
+| Uncertainty Radar | Summarise unclear wording, missing decisions and potential conflicts as visible counts. |
+| Phrase-level evidence highlighting | Select a finding to highlight its exact evidence phrase in the original request. |
+| Priority-based clarification message | Label questions Critical, Important or Optional and edit a client-ready message before copying. |
 | Conflict and risk review | Surface possible contradictions and unresolved decisions involving scope, dates, budgets, page counts and platforms. |
 | Clarification workflow | Prepare prioritised questions that can be reviewed and sent to a client; record answers in the workspace. |
 | Editable project brief | Build and edit a draft brief while keeping unknown information marked for confirmation. |
@@ -55,13 +58,13 @@ Missing answers can turn into rework, missed deadlines and difficult client conv
 | Scope baseline | Keep brief versions and record an approved scope baseline. |
 | Scope comparison | Compare a later request with an approved brief to make potential changes easier to review. |
 | Persistent workspace | Store project records in Supabase and restore workspace information after sign-in. |
-| Markdown output | Copy and export the brief content as Markdown. |
+| Export and print | Copy or download Markdown, or use the browser print dialog to save a printable PDF. |
 
 ## How it works
 
 1. **Paste the request** — start with the client's email, message or project description.
 2. **Review the evidence** — inspect what is explicitly stated, what is vague, and what is missing.
-3. **Resolve open questions** — use prioritised clarification prompts and record the client's answers.
+3. **Resolve open questions** — review the Uncertainty Radar, inspect highlighted evidence, and edit a prioritised clarification message before copying it to the client.
 4. **Prepare the brief** — edit the draft, review the proposed tasks and refine milestones.
 5. **Agree on a baseline** — review and record the scope version that the project will use as its reference.
 6. **Compare later changes** — submit a new request against the approved brief and review possible scope differences.
@@ -370,6 +373,12 @@ The application is configured for deployment on Render with Supabase as its iden
 Configure the production site URL and the exact allowed redirect URLs in Supabase Auth. Enable the providers you plan to offer and configure their provider credentials in Supabase—not in the frontend source code.
 
 For the complete deployment checklist, see [DEPLOYMENT.md](DEPLOYMENT.md).
+
+## MVP implementation status
+
+The current application includes the core proposal journey: pasted request analysis, Confirmed / Unclear / Missing findings, source phrase metadata, selectable evidence highlighting, an Uncertainty Radar, prioritised clarification questions, an editable client clarification message, an editable brief, checklist, Markdown download and browser print support. Authentication, cloud persistence, brief versions and scope comparison are additional workspace capabilities.
+
+The Uncertainty Radar is a count-based summary of unresolved signals, not a statistical probability or validated risk prediction. Evidence highlighting displays the source span returned by the deterministic analyzer; it does not prove that the interpretation is semantically correct. Browser PDF output depends on the user's print dialog and browser.
 
 ## Responsible AI and project boundaries
 
