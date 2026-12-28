@@ -7,6 +7,5 @@
 - The prompt treats client text as untrusted data. AI output is limited to ambiguity observations and clarification questions; it cannot create confirmed facts.
 - AI evidence quotes are accepted only when the exact quote appears in the original request. Deterministic extraction remains authoritative for confirmed requirements.
 - If both providers are unavailable, BriefReady returns its deterministic rule-based analysis.
-- No custom model training, user accounts, database persistence or server-side request history is used in this MVP.
-- Client answers, brief versions and scope approval state are currently held only in browser session memory.
+- No custom model training is used. User accounts use Supabase Auth, and requests, analyses, briefs, versions, answers, tasks and scope approvals are stored in Supabase PostgreSQL.
 - Verify all third-party dependency licences and disclose actual human and AI contributions accurately. Do not claim the work is entirely human-authored.

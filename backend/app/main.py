@@ -51,7 +51,7 @@ def health():
     return {"status": "ok", "service": "BriefReady API"}
 
 class ComparePayload(BaseModel):
-    approved_brief: str = Field(min_length=12, max_length=12000)
+    approved_brief: str = Field(min_length=12, max_length=50000)
     new_request: str = Field(min_length=12, max_length=12000)
 
 @app.post("/api/compare-scope")

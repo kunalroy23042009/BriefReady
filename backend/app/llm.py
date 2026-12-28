@@ -115,7 +115,12 @@ async def enrich_analysis(request: str, result: dict[str, Any]) -> dict[str, Any
         for question in questions[:8]:
             if isinstance(question, str) and question.strip() and question.strip() not in merged:
                 merged.append(question.strip()[:300])
-        result["questions"] = merged[:12]
+        result["questions"] = merged[:20]
+        shown = result.setdefault("prioritized_questions", [])
+        known = {q["question"] for q in shown}
+        for question in result["questions"]:
+            if question not in known:
+                shown.append({"question": question, "priority": "medium", "reason": "AI suggestion", "source": None})
 
     # Rebuild the radar after accepted AI ambiguity hints are appended.
     result["scope_risks"] = _risk_radar(result.get("confirmed", []), result.get("unclear", []), result.get("missing", []), result.get("contradictions", []))

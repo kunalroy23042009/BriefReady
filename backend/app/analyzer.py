@@ -19,7 +19,7 @@ VAGUE = {
 }
 PATTERNS = {
     "Pages and screens": r"\b(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten)\s+(?:pages?|screens?)\b",
-    "Timeline": r"\b(?:by|before|on)\s+\w+(?:\s+\w+){0,2}\b|\bwithin\s+\d+\s+(?:days?|weeks?|months?)\b",
+    "Timeline": r"\b(?:by|before|on|deadline is)\s+(?:(?:next\s+)?(?:mon|tues|wednes|thurs|fri|satur|sun)day|next\s+(?:week|month)|tomorrow|\d{1,2}(?:st|nd|rd|th)?(?:\s+[A-Za-z]+)?|(?:january|february|march|april|may|june|july|august|september|october|november|december)(?:\s+\d{1,2})?)\b|\bwithin\s+\d+\s+(?:days?|weeks?|months?)\b",
     "Features": r"\b(?:login|sign\s?up|authentication|payment|checkout|search|booking|dashboard|contact form|blog|admin panel|notifications|upload|chat|integration|API|filter|profile|subscription|analytics|calendar)\b",
     "Platform": r"\b(?:website|web app|mobile app|iOS|Android|desktop app|e-commerce|landing page)\b",
     "Content and assets": r"\b(?:content|copy|text|images?|photos?|logo|branding|product descriptions?)\b",
@@ -27,7 +27,7 @@ PATTERNS = {
     "Budget": r"(?:\bbudget\b|\$\s?\d[\d,]*|\bINR\s?\d[\d,]*|₹\s?\d[\d,]*)",
     "Responsibilities": r"\b(?:we|client|customer|team|developer|designer|you)\s+(?:will|shall|must|should|is responsible for|are responsible for|provide|supply|write|create|approve|maintain|own)\b",
     "Constraints": r"\b(?:must not|cannot|can't|only|at least|no more than|maximum of|minimum of|excluding|without|limited to|mobile-friendly|responsive|accessible)\b",
-    "Deliverables": r"\b(?:deliver|provide|create|build|develop|design|implement|launch|publish)\s+(?:a|an|the|\d+|\w+)",
+    "Deliverables": r"\b(?:deliver|provide|create|build|develop|design|implement|launch|publish)\s+(?:a|an|the|\d+)\s+[^.,;!?\n]+",
     "Dates and duration": r"\b(?:\d{1,2}[/-]\d{1,2}(?:[/-]\d{2,4})?|\d{4}-\d{2}-\d{2}|\d+\s+(?:business\s+)?(?:days?|weeks?|months?))\b",
 }
 MISSING_CHECKS = [
@@ -66,16 +66,27 @@ def _unique(items):
 def _finding(source, category, status, detail, evidence=None, reason="", priority="medium"):
     return {"category": category, "status": status, "detail": detail, "evidence": evidence,
             "reason": reason, "priority": priority, **_evidence_metadata(source, evidence, category)}
+NEGATABLE = {"Features", "Platform", "Technology", "Content and assets"}
+def _scope_of(sentence, match):
+    """'excluded', 'undecided' or 'included' for one match, judged within its clause."""
+    before = re.split(r"[,;:]|\b(?:but|although|however)\b", sentence[:match.start()], flags=re.I)[-1]
+    after = re.split(r"[,;:]|\b(?:but|and)\b", sentence[match.end():], flags=re.I)[0]
+    if re.search(r"\b(?:not (?:yet )?(?:decided|ready|confirmed|finali[sz]ed)|undecided|tbd)\b", after, re.I):
+        return "undecided"
+    if (re.search(r"\b(?:no|not(?! only)|don't|doesn't|without|excluding|never)\b", before, re.I)
+            or re.search(r"\b(?:not (?:needed|required|included)|excluded)\b", after, re.I)):
+        return "excluded"
+    return "included"
 def _contradictions(source):
     found = []
     checks = [
-        ("Deadline", r"\b(?:within\s+\d+\s+days?|\bby\s+[A-Za-z]+\s+\d{1,2})\b"),
+        ("Deadline", PATTERNS["Timeline"]),
         ("Budget", r"(?:₹|\$|\bINR\s*)\s?\d[\d,]*"),
         ("Page count", r"\b\d+\s+pages?\b"),
     ]
     for label, pattern in checks:
         matches = list(re.finditer(pattern, source, re.I))
-        values = list(dict.fromkeys(m.group(0).casefold() for m in matches))
+        values = list(dict.fromkeys(re.sub(r"^(?:by|before|on|deadline is)\s+", "", m.group(0).casefold()) for m in matches))
         if len(values) > 1:
             quotes = [m.group(0) for m in matches]
             found.append({"category": label, "status": "conflict",
@@ -125,7 +136,11 @@ def _questions(missing, unclear, contradictions):
     return unique[:15]
 def _blueprint(confirmed, missing, unclear):
     tasks=[]
+    seen=set()
     for item in confirmed:
+        if item["category"] in ("Excluded scope","Budget","Responsibilities") or item["detail"] in seen:
+            continue
+        seen.add(item["detail"])
         tasks.append({"task":f"Implement/prepare: {item['detail']}","status":"confirmed",
                       "source":item["evidence"],"finding_id":item["finding_id"],
                       "acceptance_criteria":["Client confirms this requirement and its expected behaviour."],
@@ -141,20 +156,24 @@ def _blueprint(confirmed, missing, unclear):
         {"name":"Build and review","exit_criteria":"Confirmed requirements implemented and reviewed against acceptance criteria."},
         {"name":"Launch and handover","exit_criteria":"Deployment, access, documentation and ownership confirmed."}],
         "unresolved_decisions":decisions}
-def analyze_request(request: str) -> dict:
+def analyze_request(request: str, limit: int = 12000) -> dict:
     original=request.strip()
     if len(original)<12: raise ValueError("Please enter at least 12 characters.")
-    if len(original)>12000: raise ValueError("Please keep the request under 12,000 characters.")
+    if len(original)>limit: raise ValueError("Please keep the request under 12,000 characters.")
     sentences=_sentences(original); confirmed=[]; unclear=[]; missing=[]
     seen_confirmed=set()
     for category,pattern in PATTERNS.items():
         for sentence in sentences:
             for match in re.finditer(pattern,sentence,re.I):
-                marker=(category,match.group(0).casefold())
+                scope=_scope_of(sentence,match) if category in NEGATABLE else "included"
+                if scope=="undecided":
+                    continue
+                label="Excluded scope" if scope=="excluded" else category
+                marker=(label,match.group(0).casefold())
                 if marker in seen_confirmed:
                     continue
                 seen_confirmed.add(marker)
-                confirmed.append(_finding(original,category,"confirmed",sentence,match.group(0),
+                confirmed.append(_finding(original,label,"confirmed",sentence,match.group(0),
                                           "Explicit wording found in the supplied request."))
     for sentence in sentences:
         for term,advice in VAGUE.items():
@@ -173,7 +192,12 @@ def analyze_request(request: str) -> dict:
     items=confirmed+unclear+missing
     coverage=round(100*len(confirmed)/max(1,len(items)))
     brief=["# Project Brief (Draft)","## Objective","To be confirmed with the client.","","## Confirmed requirements"]
-    brief += [f"- {x['detail']} (source: “{x['evidence']}”)" for x in confirmed] or ["- No concrete requirements confirmed."]
+    included={}; excluded={}
+    for x in confirmed:
+        (excluded if x["category"]=="Excluded scope" else included).setdefault(x["detail"],[]).append(f"“{x['evidence']}”")
+    brief += [f"- {d} (source: {', '.join(q)})" for d,q in included.items()] or ["- No concrete requirements confirmed."]
+    if excluded:
+        brief += ["","## Excluded scope"]+[f"- Not included: {d}" for d in excluded]
     brief += ["","## Deliverables"]+[f"- {x['task']}" for x in blueprint["tasks"]]
     brief += ["","## Acceptance criteria"]+["- To be confirmed for each deliverable."]
     brief += ["","## Milestones"]+[f"- {x['name']}: {x['exit_criteria']}" for x in blueprint["milestones"]]
@@ -188,9 +212,9 @@ def analyze_request(request: str) -> dict:
 def compare_scope(approved_brief: str, new_request: str) -> dict:
     if len(approved_brief.strip())<12 or len(new_request.strip())<12:
         raise ValueError("Both the approved brief and new request must contain at least 12 characters.")
-    baseline=analyze_request(approved_brief); incoming=analyze_request(new_request)
-    base={x["evidence"].casefold():x for x in baseline["confirmed"] if x.get("evidence")}
-    new={x["evidence"].casefold():x for x in incoming["confirmed"] if x.get("evidence")}
+    baseline=analyze_request(approved_brief, 50000); incoming=analyze_request(new_request)
+    base={x["evidence"].casefold():x for x in baseline["confirmed"] if x.get("evidence") and x["category"] not in ("Excluded scope","Deliverables")}
+    new={x["evidence"].casefold():x for x in incoming["confirmed"] if x.get("evidence") and x["category"] not in ("Excluded scope","Deliverables")}
     added=[{"requirement":v["detail"],"evidence":v["evidence"],"finding_id":v["finding_id"]} for k,v in new.items() if k not in base]
     retained=[{"requirement":v["detail"],"evidence":v["evidence"]} for k,v in new.items() if k in base]
     removed=[{"requirement":v["detail"],"evidence":v["evidence"]} for k,v in base.items() if k not in new]
